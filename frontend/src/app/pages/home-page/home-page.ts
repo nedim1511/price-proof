@@ -225,10 +225,19 @@ export class HomePageComponent implements OnInit {
     });
   }
 
+  get activeExample(): CuratedExampleCase | null {
+    const slug = this.activeSlug();
+    if (!slug) return null;
+    return this.examples().find((e) => e.slug === slug) ?? null;
+  }
+
   clearForm(): void {
+    this.activeEvalSub?.unsubscribe();
+    this.loading.set(false);
     this.signatureInput = '';
     this.walletInput = '';
     this.activeSlug.set(null);
+    this.workpaper.set(null);
     this.errorState.set(null);
     this.selectionPrompt.set(null);
   }
