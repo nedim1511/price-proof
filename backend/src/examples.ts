@@ -1,42 +1,47 @@
 import { CuratedExampleCase } from './types.js';
 
-// Populated and verified against live Solana archival RPC + CoinGecko Pro API.
 export const CURATED_EXAMPLES: CuratedExampleCase[] = [
   {
     slug: 'pool-creation-trap',
     routePath: '/case/pool-creation-trap',
-    badge: 'Case 1 · Pool Creation + Look-Ahead Trap',
-    title: 'Post-Tx Pool Creation & Look-Ahead Trap',
+    badge: 'Case 1 · Pool Creation Trap',
+    title: 'GIGA Apr 25 — 48 Post-Tx Pools Rejected',
     subtitle:
-      "Today's #1 liquidity pool did not exist when this receipt settled — and the containing 1m candle leaked post-tx trades.",
+      "Today's #1 pool (Raydium GIGA/SOL, created May 1, 2026) did not exist when this April 25 receipt settled; PriceProof resolves the prior Meteora GIGA/USDC candle instead.",
     expectedStatus: 'OBSERVED',
-    signature: '',
-    recipientWallet: '',
-    highlightSummary: '',
+    signature:
+      '3K1VREYWhSpXx6vquSqpbpFEERRaKcWtza1uAY9zVWPVXW6CJazRyUFsJGySSnnzhLVjtjKEvMXXMQXZt8hYr7dj',
+    recipientWallet: '4QXXp184iMKjL1ZTLrGtjMFvR2n2YhpUS1WypmzGaYB3',
+    highlightSummary:
+      '48 post-tx pools rejected · Meteora GIGA/USDC prior 1m close $0.0018362 ($207.43) vs post-tx #1 pool spot $0.001173',
   },
   {
     slug: 'long-tail-dex',
     routePath: '/case/long-tail-dex',
-    badge: 'Case 2 · Long-Tail DEX Receipt',
-    title: 'Long-Tail DEX-Only Token Receipt',
+    badge: 'Case 2 · Long-Tail Pump.fun + Look-Ahead',
+    title: 'JIMMY (Token-2022) — -5.30% Look-Ahead Candle Excluded',
     subtitle:
-      'Unlisted / long-tail SPL receipt cleanly resolved to a strictly completed pre-transfer 1-minute candle.',
+      'Long-tail Pump.fun Token-2022 receipt where the containing 1-minute candle included post-tx trades (-5.30% lower); PriceProof enforces candleStart + 60 <= blockTime.',
     expectedStatus: 'OBSERVED',
-    signature: '',
-    recipientWallet: '',
-    highlightSummary: '',
+    signature:
+      '4m7qUEwzjkP8WDebNLs6sYe3gbaBTbAPWwEAbJCeuH2jSjNRcj4hXm4zLC8sKNeQpogzpGDyBZE8Ctd8aQhXM2WS',
+    recipientWallet: 'GLxFDT4P67Kykhushnu9aycUotmQhYqrZd8zY2RgGXQU',
+    highlightSummary:
+      'Token-2022 balance delta · Containing look-ahead candle ($0.0001744) excluded vs strictly prior close ($0.0001841, -5.30% gap)',
   },
   {
     slug: 'unresolved-receipt',
     routePath: '/case/unresolved-receipt',
     badge: 'Case 3 · Honest Abstention',
-    title: 'Unresolved Pre-Pool / Zero-Evidence Receipt',
+    title: 'OKKZ Pre-Pool Receipt — UNRESOLVED (Blank Price)',
     subtitle:
-      'No eligible pre-tx pool or prior completed candle existed at blockTime — PriceProof leaves price and USD value blank rather than fabricating $0.',
+      'Received before the token’s first CoinGecko-tracked DEX pool opened; PriceProof rejects the post-tx pool and leaves price and USD value blank rather than fabricating $0.',
     expectedStatus: 'UNRESOLVED',
-    signature: '',
-    recipientWallet: '',
-    highlightSummary: '',
+    signature:
+      '5Lzs8ZmP8MXEyhx2fZoqzf1efFmhPzKVpv4gNoJr2xztpj5gua8N4KHqa9UCa67PyBvkF7FFCvGjiht7EJxjvUhj',
+    recipientWallet: '4MrU2H1wu3gb4ho7ipZ86wWMXg9wKrgp86W83Mfmz3uW',
+    highlightSummary:
+      '1 post-tx pool rejected · 0 pre-tx pools at blockTime · Price & USD value intentionally left blank',
   },
 ];
 

@@ -45,6 +45,28 @@ export class SolanaRpcClient {
   }
 
   async getTransaction(signature: string): Promise<RpcParsedTransaction | null> {
+    const firstAttempt = await this.callGetTransaction(signature, 0);
+    if (firstAttempt.retryWithVersion1) {
+      const retryAttempt = await this.callGetTransaction(signature, 1);
+      if (retryAttempt.error) {
+        throw retryAttempt.error;
+      }
+      return retryAttempt.result ?? null;
+    }
+    if (firstAttempt.error) {
+      throw firstAttempt.error;
+    }
+    return firstAttempt.result ?? null;
+  }
+
+  private async callGetTransaction(
+    signature: string,
+    maxSupportedTransactionVersion: number
+  ): Promise<{
+    result?: RpcParsedTransaction | null;
+    retryWithVersion1?: boolean;
+    error?: EvaluationError;
+  }> {
     let response: Response;
     try {
       response = await fetch(this.rpcUrl, {
@@ -58,46 +80,57 @@ export class SolanaRpcClient {
             signature,
             {
               encoding: 'jsonParsed',
-              maxSupportedTransactionVersion: 0,
+              maxSupportedTransactionVersion,
             },
           ],
         }),
         signal: AbortSignal.timeout(15_000),
       });
     } catch (err) {
-      throw new EvaluationError(
-        'UPSTREAM_ERROR',
-        `Solana RPC request failed: ${sanitizeSecretError(err, [this.rpcUrl])}`,
-        502
-      );
+      return {
+        error: new EvaluationError(
+          'UPSTREAM_ERROR',
+          `Solana RPC request failed: ${sanitizeSecretError(err, [this.rpcUrl])}`,
+          502
+        ),
+      };
     }
 
     if (!response.ok) {
-      throw new EvaluationError(
-        'UPSTREAM_ERROR',
-        `Solana RPC returned HTTP ${response.status}`,
-        502
-      );
+      return {
+        error: new EvaluationError(
+          'UPSTREAM_ERROR',
+          `Solana RPC returned HTTP ${response.status}`,
+          502
+        ),
+      };
     }
 
     let payload: { result?: RpcParsedTransaction | null; error?: { code?: number; message?: string } };
     try {
       payload = (await response.json()) as typeof payload;
     } catch {
-      throw new EvaluationError('UPSTREAM_ERROR', 'Invalid JSON from Solana RPC', 502);
+      return {
+        error: new EvaluationError('UPSTREAM_ERROR', 'Invalid JSON from Solana RPC', 502),
+      };
     }
 
     if (payload.error) {
-      throw new EvaluationError(
-        'UPSTREAM_ERROR',
-        `Solana RPC error (${payload.error.code ?? 'unknown'}): ${sanitizeSecretError(
-          payload.error.message ?? 'Unknown RPC error',
-          [this.rpcUrl]
-        )}`,
-        502
-      );
+      if (maxSupportedTransactionVersion === 0 && payload.error.code === -32015) {
+        return { retryWithVersion1: true };
+      }
+      return {
+        error: new EvaluationError(
+          'UPSTREAM_ERROR',
+          `Solana RPC error (${payload.error.code ?? 'unknown'}): ${sanitizeSecretError(
+            payload.error.message ?? 'Unknown RPC error',
+            [this.rpcUrl]
+          )}`,
+          502
+        ),
+      };
     }
 
-    return payload.result ?? null;
+    return { result: payload.result ?? null };
   }
 }
