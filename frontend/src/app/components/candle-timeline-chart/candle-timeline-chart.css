@@ -134,7 +134,7 @@
   font-family: var(--font-sans);
   font-variant-numeric: tabular-nums;
   font-size: 9.5px;
-  fill: var(--ink-muted);
+  fill: var(--ink-secondary);
 }
 
 .svg-label-used {
