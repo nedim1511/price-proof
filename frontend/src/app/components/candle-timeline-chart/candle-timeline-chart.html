@@ -1,11 +1,11 @@
-<div class="chart-wrap" *ngIf="model as m">
+<div class="chart-well neu-inset" *ngIf="model as m">
   <div class="chart-head">
     <span class="chart-title">Ordered Non-Empty 1m Candles vs. Transaction Time (UTC · gaps compressed)</span>
     <div class="chart-legend">
-      <span class="leg-item"><i class="swatch swatch-prior"></i>Prior Completed</span>
-      <span class="leg-item"><i class="swatch swatch-used"></i>Selected Close</span>
-      <span class="leg-item"><i class="swatch swatch-tx"></i>txBlockTime</span>
-      <span class="leg-item" *ngIf="m.hasLookAheadBar"><i class="swatch swatch-excluded"></i>Excluded Containing 1m</span>
+      <span class="leg-item"><i class="swatch swatch-prior" aria-hidden="true"></i>Prior Completed</span>
+      <span class="leg-item"><i class="swatch swatch-used" aria-hidden="true"></i>Selected Close</span>
+      <span class="leg-item"><i class="swatch swatch-tx" aria-hidden="true"></i>txBlockTime</span>
+      <span class="leg-item" *ngIf="m.hasLookAheadBar"><i class="swatch swatch-excluded" aria-hidden="true"></i>Excluded Containing 1m</span>
     </div>
   </div>
 
@@ -17,15 +17,15 @@
   >
     <!-- Shaded post-tx / containing exclusion zone -->
     <rect
+      class="svg-exclusion-zone"
       [attr.x]="m.hasLookAheadBar ? m.candles[m.candles.length - 1].xCenter - m.candles[m.candles.length - 1].bodyW * 0.95 : m.txBoundaryX"
       [attr.y]="padTop"
       [attr.width]="svgWidth - padRight - (m.hasLookAheadBar ? m.candles[m.candles.length - 1].xCenter - m.candles[m.candles.length - 1].bodyW * 0.95 : m.txBoundaryX)"
       [attr.height]="svgHeight - padTop - padBottom"
-      fill="#fff1f2"
     />
     <text
       [attr.x]="m.hasLookAheadBar ? m.candles[m.candles.length - 1].xCenter : m.txBoundaryX + (svgWidth - padRight - m.txBoundaryX) / 2"
-      [attr.y]="padTop + 11"
+      [attr.y]="padTop + 12"
       text-anchor="middle"
       class="svg-zone-label"
     >
@@ -35,15 +35,14 @@
     <!-- Horizontal gridlines & Y ticks -->
     <g *ngFor="let tick of m.yTicks">
       <line
+        class="svg-gridline"
         [attr.x1]="padLeft"
         [attr.x2]="svgWidth - padRight"
         [attr.y1]="tick.y"
         [attr.y2]="tick.y"
-        stroke="#e2e8f0"
-        stroke-width="1"
       />
       <text
-        [attr.x]="padLeft - 6"
+        [attr.x]="padLeft - 8"
         [attr.y]="tick.y + 3"
         text-anchor="end"
         class="svg-axis-label"
@@ -55,25 +54,21 @@
     <!-- Selected close horizontal guide -->
     <line
       *ngIf="m.usedCloseY !== null"
+      class="svg-guide-used"
       [attr.x1]="padLeft"
       [attr.x2]="m.txBoundaryX"
       [attr.y1]="m.usedCloseY"
       [attr.y2]="m.usedCloseY"
-      stroke="#059669"
-      stroke-width="1.2"
-      stroke-dasharray="4 3"
     />
 
     <!-- Look-ahead close horizontal guide (when present) -->
     <line
       *ngIf="m.lookAheadCloseY !== null"
+      class="svg-guide-excluded"
       [attr.x1]="m.txBoundaryX"
       [attr.x2]="svgWidth - padRight"
       [attr.y1]="m.lookAheadCloseY"
       [attr.y2]="m.lookAheadCloseY"
-      stroke="#be123c"
-      stroke-width="1.2"
-      stroke-dasharray="4 3"
     />
 
     <!-- Gap indicators between non-contiguous candles -->
@@ -92,22 +87,25 @@
     <g *ngFor="let item of m.candles">
       <title>{{ item.tooltip }}</title>
       <line
+        class="svg-wick"
+        [class.wick-used]="item.isSelectedPrior"
+        [class.wick-excluded]="item.isLookAhead"
         [attr.x1]="item.xCenter"
         [attr.x2]="item.xCenter"
         [attr.y1]="item.wickTopY"
         [attr.y2]="item.wickBottomY"
-        [attr.stroke]="item.isLookAhead ? '#be123c' : item.isSelectedPrior ? '#047857' : '#64748b'"
-        stroke-width="1.8"
       />
       <rect
+        class="svg-body"
+        [class.body-up]="!item.isSelectedPrior && !item.isLookAhead && item.isUp"
+        [class.body-down]="!item.isSelectedPrior && !item.isLookAhead && !item.isUp"
+        [class.body-used]="item.isSelectedPrior"
+        [class.body-excluded]="item.isLookAhead"
         [attr.x]="item.bodyX"
         [attr.y]="item.bodyTopY"
         [attr.width]="item.bodyW"
         [attr.height]="item.bodyHeight"
-        rx="2"
-        [attr.fill]="item.isLookAhead ? '#f43f5e' : item.isSelectedPrior ? '#10b981' : item.isUp ? '#94a3b8' : '#cbd5e1'"
-        [attr.stroke]="item.isLookAhead ? '#9f1239' : item.isSelectedPrior ? '#065f46' : '#475569'"
-        stroke-width="1.2"
+        rx="3"
       />
       <text
         [attr.x]="item.xCenter"
@@ -123,17 +121,15 @@
 
     <!-- Transaction blockTime vertical boundary -->
     <line
+      class="svg-tx-line"
       [attr.x1]="m.txBoundaryX"
       [attr.x2]="m.txBoundaryX"
       [attr.y1]="padTop - 6"
       [attr.y2]="svgHeight - padBottom"
-      stroke="#1d4ed8"
-      stroke-width="2"
-      stroke-dasharray="4 3"
     />
     <text
       [attr.x]="m.txLabelX"
-      [attr.y]="padTop - 9"
+      [attr.y]="padTop - 10"
       text-anchor="middle"
       class="svg-tx-label"
     >
