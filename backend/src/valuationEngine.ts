@@ -404,6 +404,7 @@ export async function runHistoricalValuation(
       closePriceUsd: null,
       candleVolumeUsd: null,
       preTxWindowVolumeUsd: null,
+      preTxWindowBasis: null,
       totalValueUsd: null,
       multiPoolSpreadPct: null,
       recentPriorCandles: [],
@@ -412,10 +413,11 @@ export async function runHistoricalValuation(
   } else {
     const candle = selectedOutcome.latestValidCandle;
     const ageSeconds = selectedOutcome.candleAgeSeconds!;
-    const windowVolumeUsd =
-      selectedOutcome.recent60mVolumeUsd > 0
-        ? selectedOutcome.recent60mVolumeUsd
-        : selectedOutcome.allPriorCandlesVolumeUsd;
+    const isFreshWindow = ageSeconds <= FRESHNESS_MAX_SECONDS;
+    const preTxWindowBasis: '60m' | 'prior_candles' = isFreshWindow ? '60m' : 'prior_candles';
+    const windowVolumeUsd = isFreshWindow
+      ? selectedOutcome.recent60mVolumeUsd
+      : selectedOutcome.allPriorCandlesVolumeUsd;
     const multiPoolSpreadPct = computeMultiPoolSpreadPct(outcomesWithValidCandle, selectedOutcome);
 
     if (selectedOutcome.candidate.targetRole === 'quote') {
@@ -484,6 +486,7 @@ export async function runHistoricalValuation(
       closePriceUsd: candle.closeUsd,
       candleVolumeUsd: candle.volumeUsd,
       preTxWindowVolumeUsd: windowVolumeUsd,
+      preTxWindowBasis,
       totalValueUsd,
       multiPoolSpreadPct,
       recentPriorCandles: selectedOutcome.validPriorCandles.slice(0, 10),

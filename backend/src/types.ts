@@ -169,6 +169,7 @@ export interface ValuationEvidence {
   closePriceUsd: number | null;
   candleVolumeUsd: number | null;
   preTxWindowVolumeUsd: number | null;
+  preTxWindowBasis: '60m' | 'prior_candles' | null;
   totalValueUsd: number | null;
   multiPoolSpreadPct: number | null;
   recentPriorCandles: CandleRecord[];

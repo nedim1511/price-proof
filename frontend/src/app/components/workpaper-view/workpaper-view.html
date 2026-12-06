@@ -62,7 +62,12 @@
       </span>
       <span class="kpi-sub">
         <ng-container *ngIf="workpaper.evidence.totalValueUsd !== null; else blankTotalNote">
-          Pre-tx 60m vol {{ formatUsdCompact(workpaper.evidence.preTxWindowVolumeUsd) }}
+          <ng-container *ngIf="workpaper.evidence.preTxWindowBasis === 'prior_candles'; else freshVolLabel">
+            Prior candles vol {{ formatUsdCompact(workpaper.evidence.preTxWindowVolumeUsd) }} (0 in 60m)
+          </ng-container>
+          <ng-template #freshVolLabel>
+            Pre-tx 60m vol {{ formatUsdCompact(workpaper.evidence.preTxWindowVolumeUsd) }}
+          </ng-template>
         </ng-container>
         <ng-template #blankTotalNote>Never fabricated as $0</ng-template>
       </span>

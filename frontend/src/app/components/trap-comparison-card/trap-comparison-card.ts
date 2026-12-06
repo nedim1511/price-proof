@@ -1,6 +1,7 @@
 import { CommonModule } from '@angular/common';
 import { Component, Input } from '@angular/core';
 import { ValuationWorkpaper } from '../../models/workpaper.models';
+import { CandleTimelineChartComponent } from '../candle-timeline-chart/candle-timeline-chart';
 import {
   formatDurationSeconds,
   formatSignedPct,
@@ -14,7 +15,7 @@ import {
 @Component({
   selector: 'app-trap-comparison-card',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, CandleTimelineChartComponent],
   templateUrl: './trap-comparison-card.html',
   styleUrl: './trap-comparison-card.css',
 })

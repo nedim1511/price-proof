@@ -23,6 +23,8 @@ body {
   color: var(--ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+  max-width: 100%;
 }
 
 .mono {
@@ -191,8 +193,17 @@ body {
   }
 
   .timeline-strip {
-    margin-bottom: 8px !important;
+    margin-bottom: 6px !important;
     gap: 4px !important;
+  }
+
+  .chart-wrap {
+    padding: 5px 8px 3px !important;
+    margin-bottom: 6px !important;
+  }
+
+  .candle-svg {
+    max-height: 98px !important;
   }
 
   .timeline-node {

@@ -92,6 +92,20 @@ export class HomePageComponent implements OnInit {
 
   readonly extraChips: QuickTryChip[] = [
     {
+      label: 'FLUXB (3% Fee)',
+      tag: 'Token-2022 Transfer Fee',
+      signature:
+        '5DkvxVfzCw5GZEEbeF7w7haesJ7kATsobzgfB7FZWoE8mw5rYa4GGbdRLotiy86fpGbYabJTqskwn9HdcrqPCx7U',
+      recipientWallet: '',
+    },
+    {
+      label: 'ACT Dec 2025',
+      tag: '1-Year Archival · 71 rejected',
+      signature:
+        '3oMYmcSEtnhMLw7CR6AaC8WfNcmCSS8PSYGqZePyX2P5ThNAZuGvCrvHiRzDhUhX9sJjYmtUSb3uaGmZ2GasvL5d',
+      recipientWallet: '',
+    },
+    {
       label: 'BOME Apr 25',
       tag: 'THIN_MARKET · 82 rejected',
       signature:

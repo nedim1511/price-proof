@@ -130,6 +130,79 @@ test('Express HTTP API handles /health, /api/examples, input validation, and wor
     });
     const evalJson2 = (await evalRes2.json()) as any;
     assert.equal(evalJson2.meta.cached, true);
+    assert.equal(evalJson2.evidence.preTxWindowBasis, '60m');
+
+    // Malformed JSON -> 400 INVALID_INPUT (not 500)
+    const malformedRes = await fetch(`${base}/api/evaluate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{invalid-json',
+    });
+    assert.equal(malformedRes.status, 400);
+    const malformedJson = (await malformedRes.json()) as { error: { code: string } };
+    assert.equal(malformedJson.error.code, 'INVALID_INPUT');
+
+    // Non-object JSON array -> 400 INVALID_INPUT
+    const arrayBodyRes = await fetch(`${base}/api/evaluate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(['not-an-object']),
+    });
+    assert.equal(arrayBodyRes.status, 400);
+
+    // Oversized payload > 32kb -> 413 INVALID_INPUT
+    const bigRes = await fetch(`${base}/api/evaluate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ signature: 'a'.repeat(40_000) }),
+    });
+    assert.equal(bigRes.status, 413);
+
+    // Disallowed CORS origin -> 403 INVALID_INPUT
+    const corsRes = await fetch(`${base}/health`, {
+      headers: { origin: 'https://evil.example' },
+    });
+    assert.equal(corsRes.status, 403);
+  } finally {
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  }
+});
+
+test('Express rate limiter returns 429 RATE_LIMITED once per-IP cap is exceeded', async () => {
+  const limitedConfig: AppConfig = {
+    ...testConfig,
+    rateLimitMaxPerWindow: 2,
+  };
+  const app = createApp({
+    config: limitedConfig,
+    evaluateService: {
+      async evaluate() {
+        throw new Error('should not be reached for invalid input');
+      },
+    } as unknown as EvaluateService,
+  });
+  const server = app.listen(0);
+  try {
+    const port = (server.address() as AddressInfo).port;
+    const base = `http://127.0.0.1:${port}`;
+    await fetch(`${base}/api/evaluate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ signature: 'x' }),
+    });
+    await fetch(`${base}/api/evaluate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ signature: 'x' }),
+    });
+    const third = await fetch(`${base}/api/evaluate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ signature: 'x' }),
+    });
+    assert.equal(third.status, 429);
+    const json = (await third.json()) as { error: { code: string } };
+    assert.equal(json.error.code, 'RATE_LIMITED');
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

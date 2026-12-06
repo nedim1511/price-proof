@@ -1,0 +1,131 @@
+<div class="chart-wrap" *ngIf="model as m">
+  <div class="chart-head">
+    <span class="chart-title">1-Minute OHLCV Window vs. Transaction Boundary (UTC)</span>
+    <div class="chart-legend">
+      <span class="leg-item"><i class="swatch swatch-prior"></i>Prior Completed</span>
+      <span class="leg-item"><i class="swatch swatch-used"></i>Selected Close</span>
+      <span class="leg-item"><i class="swatch swatch-tx"></i>txBlockTime</span>
+      <span class="leg-item" *ngIf="m.hasLookAheadBar"><i class="swatch swatch-excluded"></i>Excluded Look-Ahead</span>
+    </div>
+  </div>
+
+  <svg
+    class="candle-svg"
+    [attr.viewBox]="'0 0 ' + svgWidth + ' ' + svgHeight"
+    role="img"
+    aria-label="1-minute historical candlestick window around transaction blockTime"
+  >
+    <!-- Post-tx shaded exclusion zone -->
+    <rect
+      [attr.x]="m.txBoundaryX"
+      [attr.y]="padTop"
+      [attr.width]="svgWidth - padRight - m.txBoundaryX"
+      [attr.height]="svgHeight - padTop - padBottom"
+      fill="#fff1f2"
+    />
+    <text
+      [attr.x]="m.txBoundaryX + (svgWidth - padRight - m.txBoundaryX) / 2"
+      [attr.y]="padTop + 12"
+      text-anchor="middle"
+      class="svg-zone-label"
+    >
+      {{ m.postTxLabel }}
+    </text>
+
+    <!-- Horizontal gridlines & Y ticks -->
+    <g *ngFor="let tick of m.yTicks">
+      <line
+        [attr.x1]="padLeft"
+        [attr.x2]="svgWidth - padRight"
+        [attr.y1]="tick.y"
+        [attr.y2]="tick.y"
+        stroke="#e2e8f0"
+        stroke-width="1"
+      />
+      <text
+        [attr.x]="padLeft - 6"
+        [attr.y]="tick.y + 3"
+        text-anchor="end"
+        class="svg-axis-label"
+      >
+        {{ tick.label }}
+      </text>
+    </g>
+
+    <!-- Selected close horizontal guide -->
+    <line
+      *ngIf="m.usedCloseY !== null"
+      [attr.x1]="padLeft"
+      [attr.x2]="m.txBoundaryX"
+      [attr.y1]="m.usedCloseY"
+      [attr.y2]="m.usedCloseY"
+      stroke="#059669"
+      stroke-width="1.2"
+      stroke-dasharray="4 3"
+    />
+
+    <!-- Look-ahead close horizontal guide (when present) -->
+    <line
+      *ngIf="m.lookAheadCloseY !== null"
+      [attr.x1]="m.txBoundaryX"
+      [attr.x2]="svgWidth - padRight"
+      [attr.y1]="m.lookAheadCloseY"
+      [attr.y2]="m.lookAheadCloseY"
+      stroke="#be123c"
+      stroke-width="1.2"
+      stroke-dasharray="4 3"
+    />
+
+    <!-- Candles -->
+    <g *ngFor="let item of m.candles">
+      <title>{{ item.tooltip }}</title>
+      <line
+        [attr.x1]="item.xCenter"
+        [attr.x2]="item.xCenter"
+        [attr.y1]="item.wickTopY"
+        [attr.y2]="item.wickBottomY"
+        [attr.stroke]="item.isLookAhead ? '#be123c' : item.isSelectedPrior ? '#047857' : '#64748b'"
+        stroke-width="1.8"
+      />
+      <rect
+        [attr.x]="item.bodyX"
+        [attr.y]="item.bodyTopY"
+        [attr.width]="item.bodyW"
+        [attr.height]="item.bodyHeight"
+        rx="2"
+        [attr.fill]="item.isLookAhead ? '#f43f5e' : item.isSelectedPrior ? '#10b981' : item.isUp ? '#94a3b8' : '#cbd5e1'"
+        [attr.stroke]="item.isLookAhead ? '#9f1239' : item.isSelectedPrior ? '#065f46' : '#475569'"
+        stroke-width="1.2"
+      />
+      <text
+        [attr.x]="item.xCenter"
+        [attr.y]="svgHeight - 8"
+        text-anchor="middle"
+        class="svg-axis-label"
+        [class.svg-label-used]="item.isSelectedPrior"
+        [class.svg-label-excluded]="item.isLookAhead"
+      >
+        {{ item.labelHhMm }}
+      </text>
+    </g>
+
+    <!-- Transaction blockTime vertical boundary -->
+    <line
+      [attr.x1]="m.txBoundaryX"
+      [attr.x2]="m.txBoundaryX"
+      [attr.y1]="padTop - 6"
+      [attr.y2]="svgHeight - padBottom"
+      stroke="#1d4ed8"
+      stroke-width="2"
+      stroke-dasharray="4 3"
+    />
+    <text
+      [attr.x]="m.txBoundaryX"
+      [attr.y]="padTop - 9"
+      text-anchor="middle"
+      class="svg-tx-label"
+    >
+      TX {{ workpaper.tx.blockTimeUtc.slice(11, 19) }} UTC
+    </text>
+  </svg>
+</div>

@@ -64,7 +64,7 @@ Authenticated server-side via `x-cg-pro-api-key`:
 
 ## Verified Mainnet Results (Real On-Chain Benchmark)
 
-We evaluated **11 live Solana mainnet transactions** end-to-end against archival Helius RPC + CoinGecko Pro API:
+We evaluated **15 live Solana mainnet transactions** end-to-end against archival Helius RPC (verified back to March 2025) + CoinGecko Pro API:
 
 | # | Mainnet Case | Verdict / Error | Key Verified Behavior |
 |---|--------------|-----------------|-----------------------|
@@ -72,13 +72,17 @@ We evaluated **11 live Solana mainnet transactions** end-to-end against archival
 | 2 | **GIGA #2 Apr 25** (`5ReK8a4...`) | `OBSERVED` (`$0.0018360`, `$56.50`) | Auto-selected recipient, 48 post-tx pools rejected |
 | 3 | **JIMMY Pump.fun** (`4m7qUEw...`) | `OBSERVED` (`$0.0001841`, `$54.09`) | **Token-2022** delta; excluded containing look-ahead candle (`-5.30%` naïve distortion) on PumpSwap `JIMMY/SOL` |
 | 4 | **JIMMY Clean** (`5sVoDp8...`) | `OBSERVED` (`$0.0001834`, `$0.03`) | Auto-selected Token-2022 recipient, candle closed 20s prior |
-| 5 | **ACT Apr 25** (`4D1HwCi...`) | `OBSERVED` (`$0.014072`, `$2,494.34`) | **70 post-tx pools rejected** across 100 checked; resolved on Raydium `ACT/SOL` |
-| 6 | **BOME Apr 25** (`3aVqUHY...`) | `THIN_MARKET` (`$0.0005217`, `$4.49`) | **82 post-tx pools rejected**; flagged `LOW_PRE_TX_VOLUME_UNDER_25_USD` instead of overclaiming confidence |
-| 7 | **OKKZ Pre-Pool** (`5Lzs8Zm...`) | `UNRESOLVED` (blank price/value) | Token received prior to `OKKZ/USDT` pool creation; 1 post-tx pool rejected, 0 pre-tx pools, price left blank |
-| 8 | **Multi-Recipient** (`4tkkhk4...`) | `RECIPIENT_SELECTION_REQUIRED` → `OBSERVED` | Prompted 2 choices when wallet omitted; resolved USDC quote-side `SOL/USDC` (`TARGET_IS_QUOTE_TOKEN`, `$1.0023`) |
-| 9 | **Jupiter Swap** (`2A6bbRL...`) | `UNSUPPORTED_SHAPE` (HTTP 422) | Rejected Token→Token swap where wallet had both outgoing and incoming SPL deltas |
-| 10 | **Failed Tx** (`5RbfUqq...`) | `FAILED_TRANSACTION` (HTTP 422) | Explicitly surfaced `meta.err !== null` |
-| 11 | **SOL-Only Transfer** (`3rRf6kN...`) | `UNSUPPORTED_SHAPE` (HTTP 422) | Explicitly flagged absence of SPL/Token-2022 deltas |
+| 5 | **FLUXB (3% Fee)** (`5DkvxVf...`) | `OBSERVED` (`$0.0018689`, `$107.13`) | **Live Token-2022 transfer fee withheld on-chain** (`59,098.83` sent → `57,325.87` net credited; exact net delta valued) |
+| 6 | **ACT Dec 2025** (`3oMYmcS...`) | `OBSERVED` (`$0.03949`, `$19.74`) | **~1-year archival receipt** (`2025-12-29T18:12:06Z`); **71 post-tx pools rejected**, `$20.5K` pre-tx vol on Raydium `ACT/SOL` |
+| 7 | **ACT Apr 25** (`4D1HwCi...`) | `OBSERVED` (`$0.014072`, `$2,494.34`) | **70 post-tx pools rejected** across 100 checked; resolved on Raydium `ACT/SOL` |
+| 8 | **BOME Apr 25** (`3aVqUHY...`) | `THIN_MARKET` (`$0.0005217`, `$4.49`) | **82 post-tx pools rejected**; flagged `LOW_PRE_TX_VOLUME_UNDER_25_USD` instead of overclaiming confidence |
+| 9 | **SLERF** (`4JZfQDA...`) | `THIN_MARKET` (`$0.011497`) | Excluded look-ahead candle + flagged `LOW_PRE_TX_VOLUME_UNDER_25_USD` (`$1.58` vol) |
+| 10 | **OKKZ Pre-Pool** (`5Lzs8Zm...`) | `UNRESOLVED` (blank price/value) | Token received prior to `OKKZ/USDT` pool creation; 1 post-tx pool rejected, 0 pre-tx pools, price left blank |
+| 11 | **Zero-Decimal Transfer** (`wUY7xHC...`) | `UNRESOLVED` (blank price/value) | Clean integer delta (`2,290`) decoded with `decimals=0`, price/value left blank |
+| 12 | **Multi-Recipient** (`4tkkhk4...`) | `RECIPIENT_SELECTION_REQUIRED` → `OBSERVED` | Prompted 2 choices when wallet omitted; resolved USDC quote-side `SOL/USDC` (`TARGET_IS_QUOTE_TOKEN`, `$1.0023`) |
+| 13 | **Jupiter Swap** (`2A6bbRL...`) | `UNSUPPORTED_SHAPE` (HTTP 422) | Rejected Token→Token swap where wallet had both outgoing and incoming SPL deltas |
+| 14 | **Failed Tx** (`5RbfUqq...`) | `FAILED_TRANSACTION` (HTTP 422) | Explicitly surfaced `meta.err !== null` |
+| 15 | **SOL-Only / Unknown Sig** (`3rRf6kN...` / `2222...`) | `UNSUPPORTED_SHAPE` (422) / `UNAVAILABLE_IN_RPC` (404) | Explicitly distinguished SOL-only transfer vs. signature absent from RPC history |
 
 ---
 

@@ -7,16 +7,18 @@ export function formatUsdPrice(price: number | null | undefined): string {
     return '$' + price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
   }
   if (price >= 0.01) {
-    return '$' + price.toFixed(6);
+    return '$' + price.toFixed(6).replace(/0+$/, '');
   }
-  // Sub-cent tokens: show up to 6 significant digits cleanly without scientific notation
-  const str = price.toFixed(12);
-  const match = str.match(/^0\.(0*)(\d{1,6})/);
-  if (match) {
-    const trimmed = `0.${match[1]}${match[2]}`.replace(/0+$/, '');
-    return `$${trimmed}`;
+  // Sub-cent tokens: show up to 6 significant digits without scientific notation down to 1e-15
+  if (price >= 1e-15) {
+    const str = price.toFixed(18);
+    const match = str.match(/^0\.(0*)([1-9]\d{0,5})/);
+    if (match) {
+      const trimmed = `0.${match[1]}${match[2]}`.replace(/0+$/, '');
+      return `$${trimmed}`;
+    }
   }
-  return `$${price.toPrecision(5)}`;
+  return `$${price.toPrecision(4)}`;
 }
 
 export function formatUsdValue(value: number | null | undefined): string {
@@ -44,6 +46,7 @@ export function formatUsdCompact(value: number | null | undefined): string {
 export function formatTokenUi(amountUi: string | null | undefined): string {
   if (!amountUi) return '—';
   const [whole, frac] = amountUi.split('.');
+  if (!/^-?\d+$/.test(whole)) return amountUi;
   const wholeFormatted = BigInt(whole).toLocaleString('en-US');
   return frac ? `${wholeFormatted}.${frac}` : wholeFormatted;
 }
@@ -65,7 +68,10 @@ export function formatDurationSeconds(seconds: number | null | undefined): strin
   if (m < 60) return remS > 0 ? `${m}m ${remS}s` : `${m}m`;
   const h = Math.floor(m / 60);
   const remM = m % 60;
-  return remM > 0 ? `${h}h ${remM}m` : `${h}h`;
+  if (h < 24) return remM > 0 ? `${h}h ${remM}m` : `${h}h`;
+  const d = Math.floor(h / 24);
+  const remH = h % 24;
+  return remH > 0 ? `${d}d ${remH}h` : `${d}d`;
 }
 
 export function formatUtcReadable(iso: string | null | undefined): string {

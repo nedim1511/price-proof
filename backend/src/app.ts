@@ -88,7 +88,14 @@ export function createApp(deps: AppDependencies): express.Express {
 
   app.post('/api/evaluate', evaluateLimiter, async (req, res, next) => {
     try {
-      const { signature, recipientWallet } = req.body ?? {};
+      if (typeof req.body !== 'object' || req.body === null || Array.isArray(req.body)) {
+        throw new EvaluationError(
+          'INVALID_INPUT',
+          'Request body must be a JSON object containing { signature, recipientWallet? }.',
+          400
+        );
+      }
+      const { signature, recipientWallet } = req.body as Record<string, unknown>;
       const result = await evaluateService.evaluate(signature, recipientWallet);
       res.json(result);
     } catch (err) {
@@ -103,6 +110,37 @@ export function createApp(deps: AppDependencies): express.Express {
           code: err.code,
           message: err.message,
           details: err.details,
+        },
+      });
+      return;
+    }
+
+    const bodyErr = err as { type?: string; status?: number; message?: string } | null;
+    if (bodyErr?.type === 'entity.parse.failed') {
+      res.status(400).json({
+        error: {
+          code: 'INVALID_INPUT',
+          message: 'Malformed JSON request body.',
+        },
+      });
+      return;
+    }
+
+    if (bodyErr?.type === 'entity.too.large') {
+      res.status(413).json({
+        error: {
+          code: 'INVALID_INPUT',
+          message: 'Request payload exceeds the 32KB limit.',
+        },
+      });
+      return;
+    }
+
+    if (bodyErr?.message === 'Origin not allowed by CORS') {
+      res.status(403).json({
+        error: {
+          code: 'INVALID_INPUT',
+          message: 'Request origin is not permitted by CORS policy.',
         },
       });
       return;

@@ -1,10 +1,12 @@
 .page-shell {
+  width: 100%;
   max-width: 1180px;
   margin: 0 auto;
   padding: 20px 20px 56px;
   display: flex;
   flex-direction: column;
   gap: 20px;
+  overflow-x: hidden;
 }
 
 .top-nav {
@@ -124,6 +126,7 @@
   padding: 1px 5px;
   border-radius: 4px;
   color: var(--ink);
+  overflow-wrap: anywhere;
 }
 
 .case-tabs {
@@ -236,6 +239,7 @@
   display: flex;
   flex-direction: column;
   gap: 5px;
+  min-width: 0;
 }
 
 .input-group label {
@@ -368,6 +372,23 @@
   color: #9f1239;
 }
 
+.eyebrow-pill {
+  display: inline-block;
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 3px 8px;
+  border-radius: 999px;
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.pill-warn {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #fcd34d;
+}
+
 .sub-line {
   font-size: 0.78rem;
   color: var(--ink-muted);
@@ -424,9 +445,15 @@
   line-height: 1.5;
 }
 
+.method-text {
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
 .method-footer code {
   font-family: var(--font-mono);
   font-size: 0.88em;
+  overflow-wrap: anywhere;
 }
 
 .cg-footer-link {
@@ -446,5 +473,23 @@
   }
   .generator-form {
     grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 560px) {
+  .page-shell {
+    padding: 12px 12px 40px;
+    gap: 14px;
+  }
+  .hero-section,
+  .generator-panel,
+  .state-card {
+    padding: 14px;
+  }
+  .form-actions {
+    flex-wrap: wrap;
+  }
+  .form-actions .btn-primary {
+    flex: 1;
   }
 }

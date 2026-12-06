@@ -177,13 +177,15 @@
 
   <!-- Methodology Footer (Screen Only) -->
   <footer class="method-footer no-print">
-    <div>
+    <div class="method-text">
       <strong>Methodology v1.0:</strong>
-      Balances computed strictly from Solana RPC <code>getTransaction</code> <code>preTokenBalances</code>/<code>postTokenBalances</code>
-      <code>BigInt</code> deltas. Market discovery queries CoinGecko Pro Onchain API
+      Balances computed strictly from Solana RPC <code>getTransaction</code>
+      (<code>preTokenBalances</code> / <code>postTokenBalances</code> &amp; <code>BigInt</code> deltas).
+      Market discovery queries CoinGecko Pro Onchain API
       <code>/onchain/networks/solana/tokens/&#123;mint&#125;/pools</code> (up to 5 pages) and
-      <code>/onchain/networks/solana/pools/&#123;pool&#125;/ohlcv/minute</code> with explicit <code>token=&lt;mint&gt;</code>,
-      empty intervals disabled, <code>pool_created_at &lt;= blockTime</code>, and <code>candleStart + 60 &lt;= blockTime</code>.
+      <code>/onchain/networks/solana/pools/&#123;pool&#125;/ohlcv/minute</code> with explicit
+      <code>token=&lt;mint&gt;</code>, empty intervals disabled,
+      <code>pool_created_at &lt;= blockTime</code>, and <code>candleStart + 60 &lt;= blockTime</code>.
     </div>
     <div>
       <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener" class="cg-footer-link">
