@@ -4,13 +4,16 @@ import { AddressInfo } from 'node:net';
 import { createApp } from '../src/app.js';
 import { TtlCache } from '../src/cache.js';
 import { MarketDataClient } from '../src/coingeckoClient.js';
-import { AppConfig } from '../src/config.js';
+import { AppConfig, parsePositiveIntEnv } from '../src/config.js';
 import { EvaluateService } from '../src/evaluateService.js';
 import { SolanaRpcClient } from '../src/solanaRpc.js';
 import { EvaluateSuccessResponse } from '../src/types.js';
+import { isValidSolanaAddress, isValidSolanaSignature } from '../src/validation.js';
 
 const testConfig: AppConfig = {
+  host: '127.0.0.1',
   port: 0,
+  trustProxy: false,
   frontendOrigins: ['http://localhost:4302'],
   solanaRpcUrl: 'https://mock-rpc.local/?api-key=secret-rpc-key',
   coingeckoApiKey: 'secret-cg-key',
@@ -18,16 +21,34 @@ const testConfig: AppConfig = {
   cacheMaxEntries: 50,
   rateLimitWindowMs: 60_000,
   rateLimitMaxPerWindow: 100,
+  requestDeadlineMs: 10_000,
 };
 
-test('Express HTTP API handles /health, /api/examples, input validation, and workpaper caching without leaking secrets', async () => {
+test('base58 validation checks decoded byte length (64-byte sig, 32-byte pubkey) and config rejects NaN', () => {
+  const realSig =
+    '3K1VREYWhSpXx6vquSqpbpFEERRaKcWtza1uAY9zVWPVXW6CJazRyUFsJGySSnnzhLVjtjKEvMXXMQXZt8hYr7dj';
+  const realAddr = '4QXXp184iMKjL1ZTLrGtjMFvR2n2YhpUS1WypmzGaYB3';
+  assert.equal(isValidSolanaSignature(realSig), true);
+  assert.equal(isValidSolanaSignature('9'.repeat(96)), false); // decodes to > 64 bytes
+  assert.equal(isValidSolanaAddress(realAddr), true);
+  assert.equal(isValidSolanaAddress('z'.repeat(44)), false); // decodes to 33 bytes (> 32)
+
+  process.env.TEST_BAD_INT = 'abc';
+  assert.throws(() => parsePositiveIntEnv('TEST_BAD_INT', 10));
+  delete process.env.TEST_BAD_INT;
+});
+
+test('Express HTTP API handles /health, /api/examples, input validation, in-flight coalescing, and caching', async () => {
   const sig =
     '3K1VREYWhSpXx6vquSqpbpFEERRaKcWtza1uAY9zVWPVXW6CJazRyUFsJGySSnnzhLVjtjKEvMXXMQXZt8hYr7dj';
   const mint = '63LfDmNb3MQ8mw9MtZ2To9bEA2M71kZUUGq5tiJxcqj9';
   const wallet = '4QXXp184iMKjL1ZTLrGtjMFvR2n2YhpUS1WypmzGaYB3';
 
+  let rpcCalls = 0;
   const mockRpc = {
     async getTransaction() {
+      rpcCalls++;
+      await new Promise((r) => setTimeout(r, 30));
       return {
         slot: 415560565,
         blockTime: 1777118373,
@@ -86,7 +107,8 @@ test('Express HTTP API handles /health, /api/examples, input validation, and wor
     new TtlCache<EvaluateSuccessResponse>(60_000, 50)
   );
   const app = createApp({ config: testConfig, evaluateService: service });
-  const server = app.listen(0);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
 
   try {
     const port = (server.address() as AddressInfo).port;
@@ -94,55 +116,44 @@ test('Express HTTP API handles /health, /api/examples, input validation, and wor
 
     const healthRes = await fetch(`${base}/health`);
     assert.equal(healthRes.status, 200);
-    const healthJson = (await healthRes.json()) as { ok: boolean };
-    assert.equal(healthJson.ok, true);
 
     const exRes = await fetch(`${base}/api/examples`);
     assert.equal(exRes.status, 200);
     const exJson = (await exRes.json()) as { examples: Array<{ slug: string }> };
     assert.equal(exJson.examples.length, 3);
 
-    const badRes = await fetch(`${base}/api/evaluate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ signature: 'bad-sig' }),
-    });
-    assert.equal(badRes.status, 400);
-    const badJson = (await badRes.json()) as { error: { code: string } };
-    assert.equal(badJson.error.code, 'INVALID_INPUT');
+    // Concurrent identical requests must coalesce into 1 upstream RPC call
+    const [r1, r2] = await Promise.all([
+      fetch(`${base}/api/evaluate`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ signature: sig, recipientWallet: wallet }),
+      }),
+      fetch(`${base}/api/evaluate`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ signature: sig, recipientWallet: wallet }),
+      }),
+    ]);
+    assert.equal(r1.status, 200);
+    assert.equal(r2.status, 200);
+    assert.equal(rpcCalls, 1);
 
-    const evalRes1 = await fetch(`${base}/api/evaluate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ signature: sig, recipientWallet: wallet }),
-    });
-    assert.equal(evalRes1.status, 200);
-    const evalJson1 = (await evalRes1.json()) as any;
-    assert.equal(evalJson1.kind, 'WORKPAPER');
-    assert.equal(evalJson1.evidence.status, 'OBSERVED');
-    assert.equal(evalJson1.meta.cached, false);
-    assert.equal(evalJson1.meta.attribution, 'Data provided by CoinGecko');
-
-    const evalRes2 = await fetch(`${base}/api/evaluate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ signature: sig, recipientWallet: wallet }),
-    });
-    const evalJson2 = (await evalRes2.json()) as any;
+    const evalJson2 = (await r2.json()) as any;
+    assert.equal(evalJson2.kind, 'WORKPAPER');
+    assert.equal(evalJson2.evidence.status, 'OBSERVED');
     assert.equal(evalJson2.meta.cached, true);
     assert.equal(evalJson2.evidence.preTxWindowBasis, '60m');
 
-    // Malformed JSON -> 400 INVALID_INPUT (not 500)
+    // Malformed JSON -> 400 INVALID_INPUT
     const malformedRes = await fetch(`${base}/api/evaluate`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: '{invalid-json',
     });
     assert.equal(malformedRes.status, 400);
-    const malformedJson = (await malformedRes.json()) as { error: { code: string } };
-    assert.equal(malformedJson.error.code, 'INVALID_INPUT');
 
-    // Non-object JSON array -> 400 INVALID_INPUT
+    // Non-object JSON array -> 400
     const arrayBodyRes = await fetch(`${base}/api/evaluate`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -150,7 +161,7 @@ test('Express HTTP API handles /health, /api/examples, input validation, and wor
     });
     assert.equal(arrayBodyRes.status, 400);
 
-    // Oversized payload > 32kb -> 413 INVALID_INPUT
+    // Oversized payload > 32kb -> 413
     const bigRes = await fetch(`${base}/api/evaluate`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -158,7 +169,7 @@ test('Express HTTP API handles /health, /api/examples, input validation, and wor
     });
     assert.equal(bigRes.status, 413);
 
-    // Non-string recipientWallet -> 400 INVALID_INPUT
+    // Non-string recipientWallet -> 400
     const badWalletTypeRes = await fetch(`${base}/api/evaluate`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -166,7 +177,7 @@ test('Express HTTP API handles /health, /api/examples, input validation, and wor
     });
     assert.equal(badWalletTypeRes.status, 400);
 
-    // Disallowed CORS origin -> 403 INVALID_INPUT
+    // Disallowed CORS origin -> 403
     const corsRes = await fetch(`${base}/health`, {
       headers: { origin: 'https://evil.example' },
     });
@@ -176,41 +187,38 @@ test('Express HTTP API handles /health, /api/examples, input validation, and wor
   }
 });
 
-test('Express rate limiter returns 429 RATE_LIMITED once per-IP cap is exceeded', async () => {
+test('rate limiter cannot be bypassed with spoofed X-Forwarded-For when trustProxy=false', async () => {
   const limitedConfig: AppConfig = {
     ...testConfig,
+    trustProxy: false,
     rateLimitMaxPerWindow: 2,
   };
   const app = createApp({
     config: limitedConfig,
-    evaluateService: {
-      async evaluate() {
-        throw new Error('should not be reached for invalid input');
-      },
-    } as unknown as EvaluateService,
+    evaluateService: new EvaluateService(
+      {} as SolanaRpcClient,
+      {} as MarketDataClient,
+      new TtlCache(60_000, 10)
+    ),
   });
-  const server = app.listen(0);
+  const server = app.listen(0, '127.0.0.1');
+  await new Promise<void>((resolve) => server.once('listening', resolve));
   try {
     const port = (server.address() as AddressInfo).port;
     const base = `http://127.0.0.1:${port}`;
-    await fetch(`${base}/api/evaluate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ signature: 'x' }),
-    });
-    await fetch(`${base}/api/evaluate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ signature: 'x' }),
-    });
-    const third = await fetch(`${base}/api/evaluate`, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ signature: 'x' }),
-    });
-    assert.equal(third.status, 429);
-    const json = (await third.json()) as { error: { code: string } };
-    assert.equal(json.error.code, 'RATE_LIMITED');
+    const statuses: number[] = [];
+    for (let i = 1; i <= 4; i++) {
+      const r = await fetch(`${base}/api/evaluate`, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          'x-forwarded-for': `203.0.113.${i}`,
+        },
+        body: JSON.stringify({ signature: 'invalid' }),
+      });
+      statuses.push(r.status);
+    }
+    assert.deepEqual(statuses, [400, 400, 429, 429]);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }

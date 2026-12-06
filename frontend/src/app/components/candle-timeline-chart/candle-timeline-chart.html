@@ -1,11 +1,11 @@
 <div class="chart-wrap" *ngIf="model as m">
   <div class="chart-head">
-    <span class="chart-title">1-Minute OHLCV Window vs. Transaction Boundary (UTC)</span>
+    <span class="chart-title">Ordered Non-Empty 1m Candles vs. Transaction Time (UTC · gaps compressed)</span>
     <div class="chart-legend">
       <span class="leg-item"><i class="swatch swatch-prior"></i>Prior Completed</span>
       <span class="leg-item"><i class="swatch swatch-used"></i>Selected Close</span>
       <span class="leg-item"><i class="swatch swatch-tx"></i>txBlockTime</span>
-      <span class="leg-item" *ngIf="m.hasLookAheadBar"><i class="swatch swatch-excluded"></i>Excluded Look-Ahead</span>
+      <span class="leg-item" *ngIf="m.hasLookAheadBar"><i class="swatch swatch-excluded"></i>Excluded Containing 1m</span>
     </div>
   </div>
 
@@ -13,19 +13,19 @@
     class="candle-svg"
     [attr.viewBox]="'0 0 ' + svgWidth + ' ' + svgHeight"
     role="img"
-    aria-label="1-minute historical candlestick window around transaction blockTime"
+    aria-label="Ordered non-empty 1-minute historical candlestick sequence around transaction blockTime"
   >
-    <!-- Post-tx shaded exclusion zone -->
+    <!-- Shaded post-tx / containing exclusion zone -->
     <rect
-      [attr.x]="m.txBoundaryX"
+      [attr.x]="m.hasLookAheadBar ? m.candles[m.candles.length - 1].xCenter - m.candles[m.candles.length - 1].bodyW * 0.95 : m.txBoundaryX"
       [attr.y]="padTop"
-      [attr.width]="svgWidth - padRight - m.txBoundaryX"
+      [attr.width]="svgWidth - padRight - (m.hasLookAheadBar ? m.candles[m.candles.length - 1].xCenter - m.candles[m.candles.length - 1].bodyW * 0.95 : m.txBoundaryX)"
       [attr.height]="svgHeight - padTop - padBottom"
       fill="#fff1f2"
     />
     <text
-      [attr.x]="m.txBoundaryX + (svgWidth - padRight - m.txBoundaryX) / 2"
-      [attr.y]="padTop + 12"
+      [attr.x]="m.hasLookAheadBar ? m.candles[m.candles.length - 1].xCenter : m.txBoundaryX + (svgWidth - padRight - m.txBoundaryX) / 2"
+      [attr.y]="padTop + 11"
       text-anchor="middle"
       class="svg-zone-label"
     >
@@ -76,6 +76,18 @@
       stroke-dasharray="4 3"
     />
 
+    <!-- Gap indicators between non-contiguous candles -->
+    <g *ngFor="let gx of m.gapMarkers">
+      <text
+        [attr.x]="gx"
+        [attr.y]="svgHeight - 8"
+        text-anchor="middle"
+        class="svg-gap-marker"
+      >
+        ⋯
+      </text>
+    </g>
+
     <!-- Candles -->
     <g *ngFor="let item of m.candles">
       <title>{{ item.tooltip }}</title>
@@ -120,7 +132,7 @@
       stroke-dasharray="4 3"
     />
     <text
-      [attr.x]="m.txBoundaryX"
+      [attr.x]="m.txLabelX"
       [attr.y]="padTop - 9"
       text-anchor="middle"
       class="svg-tx-label"

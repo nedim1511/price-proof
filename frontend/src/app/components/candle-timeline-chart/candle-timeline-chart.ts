@@ -21,12 +21,12 @@ interface PlottedCandle {
 
 interface ChartModel {
   candles: PlottedCandle[];
+  gapMarkers: number[];
   yTicks: Array<{ y: number; label: string }>;
   txBoundaryX: number;
+  txLabelX: number;
   usedCloseY: number | null;
-  usedCloseLabel: string;
   lookAheadCloseY: number | null;
-  lookAheadCloseLabel: string;
   hasLookAheadBar: boolean;
   postTxLabel: string;
 }
@@ -53,11 +53,9 @@ export class CandleTimelineChartComponent {
     const priorDesc = this.workpaper.evidence.recentPriorCandles ?? [];
     if (priorDesc.length === 0) return null;
 
-    // Show up to 8 most recent strictly prior candles in chronological order (oldest -> newest)
     const priorChrono = [...priorDesc.slice(0, 8)].reverse();
     const selectedLatestEpoch = priorDesc[0].candleStartEpoch;
 
-    // Include excluded look-ahead candle from the selected pool if present
     const selectedLookAhead = this.workpaper.naiveComparison.excludedLookAheadCandles.find(
       (c) => c.poolAddress === selectedPool
     );
@@ -92,7 +90,6 @@ export class CandleTimelineChartComponent {
     const priceToY = (p: number): number =>
       this.padTop + ((maxP - p) / priceRange) * plotH;
 
-    // Reserve right-hand zone for post-tx / look-ahead area even when no look-ahead candle exists
     const totalSlots = selectedLookAhead ? allBars.length : allBars.length + 1;
     const slotW = plotW / totalSlots;
     const bodyW = Math.min(28, Math.max(10, slotW * 0.42));
@@ -108,7 +105,7 @@ export class CandleTimelineChartComponent {
       const bodyHeight = Math.max(3, Math.abs(yClose - yOpen));
       const hhmm = c.candleStartUtc.slice(11, 16);
       const role = item.isLookAhead
-        ? 'EXCLUDED LOOK-AHEAD'
+        ? 'EXCLUDED CONTAINING CANDLE'
         : item.isSelectedPrior
           ? 'SELECTED PRIOR CANDLE'
           : 'PRIOR CANDLE';
@@ -134,8 +131,28 @@ export class CandleTimelineChartComponent {
       };
     });
 
+    // Mark gaps > 60s between adjacent non-empty candles so readers never confuse compressed slots with contiguous minutes
+    const gapMarkers: number[] = [];
+    for (let i = 1; i < candles.length; i++) {
+      const prevEnd = candles[i - 1].candle.candleCloseEpoch;
+      const currStart = candles[i].candle.candleStartEpoch;
+      if (currStart > prevEnd) {
+        gapMarkers.push((candles[i - 1].xCenter + candles[i].xCenter) / 2);
+      }
+    }
+
     const priorCount = priorChrono.length;
-    const txBoundaryX = this.padLeft + slotW * priorCount;
+    let txBoundaryX = this.padLeft + slotW * priorCount;
+    if (selectedLookAhead) {
+      // Position TX line inside the containing candle slot proportional to seconds into that minute
+      const fracIntoMinute = Math.min(
+        0.82,
+        Math.max(0.18, (this.workpaper.tx.blockTime - selectedLookAhead.candleStartEpoch) / 60)
+      );
+      txBoundaryX = this.padLeft + slotW * (priorCount + fracIntoMinute);
+    }
+
+    const txLabelX = Math.min(this.svgWidth - 52, Math.max(this.padLeft + 46, txBoundaryX));
 
     const midP = (minP + maxP) / 2;
     const yTicks = [
@@ -150,19 +167,19 @@ export class CandleTimelineChartComponent {
 
     const rejectedCount = this.workpaper.poolDiscovery.rejectedPostTxCount;
     const postTxLabel = selectedLookAhead
-      ? 'LOOK-AHEAD'
+      ? 'CONTAINING 1M'
       : rejectedCount > 0
         ? `POST-TX (${rejectedCount} rej.)`
         : 'POST-TX';
 
     return {
       candles,
+      gapMarkers,
       yTicks,
       txBoundaryX,
+      txLabelX,
       usedCloseY,
-      usedCloseLabel: usedClose !== null ? formatUsdPrice(usedClose) : '',
       lookAheadCloseY,
-      lookAheadCloseLabel: selectedLookAhead ? formatUsdPrice(selectedLookAhead.closeUsd) : '',
       hasLookAheadBar: Boolean(selectedLookAhead),
       postTxLabel,
     };

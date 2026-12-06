@@ -13,7 +13,10 @@ import {
 export const MAX_POOL_PAGES = 5;
 export const POOLS_PER_PAGE = 20;
 export const MAX_OHLCV_PROBES = 5;
+export const OHLCV_CANDLE_LIMIT = 65; // Full 60 completed minutes + containing minute + buffer
 export const FRESHNESS_MAX_SECONDS = 3600;
+export const MAX_CANDLE_AGE_SECONDS = 86_400; // Beyond 24h -> UNRESOLVED (never price off multi-day stale trades)
+export const MAX_ADJACENT_LOOKAHEAD_AGE_SECONDS = 600; // Only compute look-ahead deltaPct if prior candle <= 10m old
 export const MIN_PRE_TX_VOLUME_USD = 25;
 export const MAX_MULTI_POOL_SPREAD_PCT = 10;
 
@@ -50,16 +53,16 @@ interface ProbedPoolOutcome {
   candleAgeSeconds: number | null;
 }
 
-function parsePoolCreatedAtEpoch(iso: string | null): number | null {
+function parsePoolCreatedAtMs(iso: string | null): number | null {
   if (!iso) return null;
   const ms = Date.parse(iso);
-  if (!Number.isFinite(ms)) return null;
-  return Math.floor(ms / 1000);
+  return Number.isFinite(ms) ? ms : null;
 }
 
 function buildCandleRecord(
   tuple: [number, number, number, number, number, number],
-  blockTime: number
+  blockTime: number,
+  poolCreatedAtMs: number | null
 ): CandleRecord | null {
   const [candleStartEpoch, openUsd, highUsd, lowUsd, closeUsd, volumeUsd] = tuple;
   if (
@@ -77,7 +80,18 @@ function buildCandleRecord(
   ) {
     return null;
   }
+
+  // OHLC structural sanity check
+  if (highUsd < lowUsd || highUsd < openUsd || highUsd < closeUsd || lowUsd > openUsd || lowUsd > closeUsd) {
+    return null;
+  }
+
   const candleCloseEpoch = candleStartEpoch + 60;
+  // Reject any candle whose entire 60s window closed before the pool existed
+  if (poolCreatedAtMs !== null && candleCloseEpoch * 1000 <= poolCreatedAtMs) {
+    return null;
+  }
+
   return {
     candleStartEpoch,
     candleStartUtc: new Date(candleStartEpoch * 1000).toISOString(),
@@ -108,13 +122,11 @@ export function selectPoolsToProbe(
   const selected: PoolCandidateRecord[] = [];
   const seen = new Set<string>();
 
-  // Always preserve up to 3 top API-ranked eligible pools first
   for (const pool of eligible.slice(0, 3)) {
     selected.push(pool);
     seen.add(pool.address);
   }
 
-  // Prefer active major-quote pools (SOL/USDC/USDT) for remaining probe slots
   for (const pool of eligible) {
     if (selected.length >= maxProbes) break;
     if (seen.has(pool.address)) continue;
@@ -126,7 +138,6 @@ export function selectPoolsToProbe(
     }
   }
 
-  // Fill any remaining slots strictly by API rank
   for (const pool of eligible) {
     if (selected.length >= maxProbes) break;
     if (seen.has(pool.address)) continue;
@@ -137,48 +148,60 @@ export function selectPoolsToProbe(
   return selected;
 }
 
-function computeMultiPoolSpreadPct(
+function computeMultiPoolSpread(
   outcomes: ProbedPoolOutcome[],
   selectedOutcome: ProbedPoolOutcome
-): number | null {
+): { spreadPct: number | null; comparablePoolsCount: number } {
   const selectedClose = selectedOutcome.latestValidCandle?.closeUsd;
   const selectedAge = selectedOutcome.candleAgeSeconds;
-  if (!selectedClose || selectedClose <= 0 || selectedAge === null) return null;
+  if (!selectedClose || selectedClose <= 0 || selectedAge === null) {
+    return { spreadPct: null, comparablePoolsCount: 0 };
+  }
 
   const isSelectedFresh = selectedAge <= FRESHNESS_MAX_SECONDS;
   const comparable = outcomes.filter((o) => {
     if (!o.latestValidCandle || o.candleAgeSeconds === null) return false;
     if (o.latestValidCandle.closeUsd <= 0) return false;
+    if (o.candleAgeSeconds > MAX_CANDLE_AGE_SECONDS) return false;
     if (isSelectedFresh) {
       return o.candleAgeSeconds <= FRESHNESS_MAX_SECONDS && o.recent60mVolumeUsd >= 5;
     }
     return o.candleAgeSeconds <= Math.max(selectedAge * 2, 7200) && o.allPriorCandlesVolumeUsd >= 5;
   });
 
-  if (comparable.length < 2) return null;
+  if (comparable.length < 2) {
+    return { spreadPct: null, comparablePoolsCount: comparable.length };
+  }
   const closes = comparable.map((o) => o.latestValidCandle!.closeUsd);
   const minClose = Math.min(...closes);
   const maxClose = Math.max(...closes);
-  return ((maxClose - minClose) / selectedClose) * 100;
+  const rawPct = ((maxClose - minClose) / selectedClose) * 100;
+  // Round to 6 decimal places so exact boundary ratios like 1.10 / 1.00 evaluate to 10.0, not 10.000000000000009
+  const spreadPct = Math.round(rawPct * 1e6) / 1e6;
+  return { spreadPct, comparablePoolsCount: comparable.length };
 }
 
 export async function runHistoricalValuation(
   client: MarketDataClient,
-  input: EngineInput
+  input: EngineInput,
+  signal?: AbortSignal
 ): Promise<EngineOutput> {
   const { mint, blockTime, blockTimeUtc, netAmountUi, tokenProgram, nativeSolDeltaLamports } = input;
+  const blockTimeMs = blockTime * 1000;
   const netAmountNumeric = Number(netAmountUi);
 
   // 1. Fetch token metadata & paginated candidate pools (up to 5 pages)
-  const tokenMetaPromise = client.getTokenMetadata(mint).catch(() => null);
+  const tokenMetaPromise = client.getTokenMetadata(mint, signal).catch(() => null);
 
   const discoveredRaw: RawPoolItem[] = [];
   const seenAddresses = new Set<string>();
   let pagesChecked = 0;
+  let lastPageLength = 0;
 
   for (let page = 1; page <= MAX_POOL_PAGES; page++) {
-    const pageRows = await client.getTokenPoolsPage(mint, page);
+    const pageRows = await client.getTokenPoolsPage(mint, page, signal);
     pagesChecked = page;
+    lastPageLength = pageRows.length;
     for (const row of pageRows) {
       if (seenAddresses.has(row.address)) continue;
       seenAddresses.add(row.address);
@@ -189,12 +212,15 @@ export async function runHistoricalValuation(
     }
   }
 
+  const discoveryTruncated = pagesChecked === MAX_POOL_PAGES && lastPageLength >= POOLS_PER_PAGE;
   const tokenMeta = await tokenMetaPromise;
 
-  // 2. Partition into rejected post-tx pools and eligible pre-tx pools
+  // 2. Partition into rejected post-tx pools, unknown-creation pools, and eligible pre-tx pools
   const rejectedPostTxPools: PoolCandidateRecord[] = [];
   const eligiblePreTxPools: PoolCandidateRecord[] = [];
   const allCandidates: PoolCandidateRecord[] = [];
+  let rejectedPostTxCount = 0;
+  let rejectedUnknownCreationCount = 0;
 
   discoveredRaw.forEach((raw, idx) => {
     const targetRole: 'base' | 'quote' | null =
@@ -205,9 +231,10 @@ export async function runHistoricalValuation(
           : null;
     if (!targetRole) return;
 
-    const poolCreatedAtEpoch = parsePoolCreatedAtEpoch(raw.poolCreatedAt);
+    const poolCreatedAtMs = parsePoolCreatedAtMs(raw.poolCreatedAt);
+    const poolCreatedAtEpoch = poolCreatedAtMs !== null ? Math.floor(poolCreatedAtMs / 1000) : null;
     const poolCreatedAtUtc =
-      poolCreatedAtEpoch !== null ? new Date(poolCreatedAtEpoch * 1000).toISOString() : null;
+      poolCreatedAtMs !== null ? new Date(poolCreatedAtMs).toISOString() : null;
 
     const candidate: PoolCandidateRecord = {
       address: raw.address,
@@ -215,6 +242,7 @@ export async function runHistoricalValuation(
       dex: raw.dex,
       poolCreatedAtUtc,
       poolCreatedAtEpoch,
+      poolCreatedAtMs,
       currentRank: idx + 1,
       baseTokenAddress: raw.baseTokenAddress,
       quoteTokenAddress: raw.quoteTokenAddress,
@@ -225,36 +253,52 @@ export async function runHistoricalValuation(
     };
     allCandidates.push(candidate);
 
-    if (poolCreatedAtEpoch === null) {
-      candidate.rejectionReason = 'Missing pool_created_at timestamp; cannot verify pre-tx existence.';
+    if (poolCreatedAtMs === null) {
+      candidate.rejectionKind = 'UNKNOWN_CREATION';
+      candidate.rejectionReason = 'Missing pool_created_at timestamp; cannot confirm pre-tx existence.';
       rejectedPostTxPools.push(candidate);
-    } else if (poolCreatedAtEpoch > blockTime) {
+      rejectedUnknownCreationCount++;
+    } else if (poolCreatedAtMs > blockTimeMs) {
+      candidate.rejectionKind = 'POST_TX';
       candidate.rejectionReason = `Created at ${poolCreatedAtUtc}, which is after transaction blockTime ${blockTimeUtc}.`;
       rejectedPostTxPools.push(candidate);
+      rejectedPostTxCount++;
     } else {
       eligiblePreTxPools.push(candidate);
     }
   });
 
-  // 3. Probe top eligible pre-tx pools (bounded to MAX_OHLCV_PROBES = 5)
+  // 3. Probe top eligible pre-tx pools (bounded to MAX_OHLCV_PROBES = 5) with Promise.allSettled
   const poolsToProbe = selectPoolsToProbe(eligiblePreTxPools, MAX_OHLCV_PROBES);
+  const unprobedEligiblePoolsCount = Math.max(0, eligiblePreTxPools.length - poolsToProbe.length);
   const probedOutcomes: ProbedPoolOutcome[] = [];
   const allExcludedLookAhead: Array<
     CandleRecord & { poolAddress: string; poolName: string; dex: string }
   > = [];
+  let partialProbeFailures = 0;
+  let denominationUnconfirmedCount = 0;
 
-  const ohlcvResults = await Promise.all(
+  const settledProbes = await Promise.allSettled(
     poolsToProbe.map(async (candidate) => {
-      const ohlcv = await client.getPoolMinuteOhlcv(candidate.address, mint, blockTime, 20);
+      const ohlcv = await client.getPoolMinuteOhlcv(
+        candidate.address,
+        mint,
+        blockTime,
+        OHLCV_CANDLE_LIMIT,
+        signal
+      );
       return { candidate, ohlcv };
     })
   );
 
-  for (const { candidate, ohlcv } of ohlcvResults) {
+  for (let i = 0; i < settledProbes.length; i++) {
+    const settled = settledProbes[i];
+    const candidate = poolsToProbe[i];
     candidate.probedOhlcv = true;
 
-    // Defense-in-depth check that CoinGecko returned candles denominated in our target mint
-    if (ohlcv.baseAddress && ohlcv.baseAddress !== mint) {
+    if (settled.status === 'rejected') {
+      partialProbeFailures++;
+      candidate.probeError = true;
       candidate.validPriorCandlesCount = 0;
       candidate.excludedLookAheadCandlesCount = 0;
       candidate.preTxWindowVolumeUsd = 0;
@@ -264,10 +308,33 @@ export async function runHistoricalValuation(
       continue;
     }
 
-    const parsedCandles = ohlcv.candles
-      .map((c) => buildCandleRecord(c, blockTime))
-      .filter((c): c is CandleRecord => c !== null)
-      .sort((a, b) => b.candleStartEpoch - a.candleStartEpoch);
+    const { ohlcv } = settled.value;
+
+    // FAIL-CLOSED: require explicit confirmation that meta.base.address === mint whenever candles are returned
+    if (ohlcv.candles.length > 0 && ohlcv.baseAddress !== mint) {
+      denominationUnconfirmedCount++;
+      candidate.denominationUnconfirmed = true;
+      candidate.validPriorCandlesCount = 0;
+      candidate.excludedLookAheadCandlesCount = 0;
+      candidate.preTxWindowVolumeUsd = 0;
+      candidate.latestValidCloseUsd = null;
+      candidate.latestValidCandleCloseUtc = null;
+      candidate.candleAgeSeconds = null;
+      continue;
+    }
+
+    // Deduplicate candles by candleStartEpoch, validate OHLC sanity & pool creation boundary
+    const dedupedByStart = new Map<number, CandleRecord>();
+    for (const tuple of ohlcv.candles) {
+      const parsed = buildCandleRecord(tuple, blockTime, candidate.poolCreatedAtMs);
+      if (parsed && !dedupedByStart.has(parsed.candleStartEpoch)) {
+        dedupedByStart.set(parsed.candleStartEpoch, parsed);
+      }
+    }
+
+    const parsedCandles = [...dedupedByStart.values()].sort(
+      (a, b) => b.candleStartEpoch - a.candleStartEpoch
+    );
 
     // STRICT INVARIANT: only candles whose 60s window closed at or before blockTime
     const validPriorCandles = parsedCandles.filter((c) => !c.isLookAhead);
@@ -298,6 +365,7 @@ export async function runHistoricalValuation(
 
     const isCandidateFresh =
       candleAgeSeconds !== null && candleAgeSeconds <= FRESHNESS_MAX_SECONDS;
+
     candidate.validPriorCandlesCount = validPriorCandles.length;
     candidate.excludedLookAheadCandlesCount = excludedLookAhead.length;
     candidate.preTxWindowVolumeUsd = isCandidateFresh
@@ -318,15 +386,22 @@ export async function runHistoricalValuation(
     });
   }
 
-  // 4. Rank eligible probed pools by observed pre-transfer volume & freshness
-  const outcomesWithValidCandle = probedOutcomes.filter((o) => o.latestValidCandle !== null);
-  const freshOutcomes = outcomesWithValidCandle.filter(
+  // 4. Rank eligible probed pools by pre-transfer volume & freshness (rejecting candles > 24h old)
+  const outcomesWithAnyCandle = probedOutcomes.filter((o) => o.latestValidCandle !== null);
+  const outcomesWithin24h = outcomesWithAnyCandle.filter(
+    (o) => o.candleAgeSeconds !== null && o.candleAgeSeconds <= MAX_CANDLE_AGE_SECONDS
+  );
+  const freshOutcomes = outcomesWithin24h.filter(
     (o) => o.candleAgeSeconds !== null && o.candleAgeSeconds <= FRESHNESS_MAX_SECONDS
   );
 
-  const rankedOutcomes = (freshOutcomes.length > 0 ? [...freshOutcomes] : [...outcomesWithValidCandle]).sort(
+  const rankedOutcomes = (freshOutcomes.length > 0 ? [...freshOutcomes] : [...outcomesWithin24h]).sort(
     (a, b) => {
       if (freshOutcomes.length > 0) {
+        // Prefer pools clearing the $25 liquidity threshold first, then freshest / highest 60m volume
+        const aMeetsVol = a.recent60mVolumeUsd >= MIN_PRE_TX_VOLUME_USD;
+        const bMeetsVol = b.recent60mVolumeUsd >= MIN_PRE_TX_VOLUME_USD;
+        if (aMeetsVol !== bMeetsVol) return aMeetsVol ? -1 : 1;
         if (b.recent60mVolumeUsd !== a.recent60mVolumeUsd) {
           return b.recent60mVolumeUsd - a.recent60mVolumeUsd;
         }
@@ -349,7 +424,7 @@ export async function runHistoricalValuation(
     flags.push({
       code: 'TOKEN_2022_PROGRAM',
       severity: 'info',
-      message: 'Token uses Token-2022 program; net credited amount was derived after any on-chain transfer fees.',
+      message: 'Token uses Token-2022 program; net credited delta reflects settled raw balance after any withheld transfer fees.',
     });
   }
 
@@ -361,11 +436,19 @@ export async function runHistoricalValuation(
     });
   }
 
-  if (rejectedPostTxPools.length > 0) {
+  if (rejectedPostTxCount > 0) {
     flags.push({
       code: 'POST_TX_POOLS_REJECTED',
       severity: 'warning',
-      message: `Rejected ${rejectedPostTxPools.length} pool(s) created after transaction timestamp (or missing pool_created_at).`,
+      message: `Rejected ${rejectedPostTxCount} pool(s) created after transaction timestamp.`,
+    });
+  }
+
+  if (rejectedUnknownCreationCount > 0) {
+    flags.push({
+      code: 'UNKNOWN_CREATION_POOLS_REJECTED',
+      severity: 'warning',
+      message: `Excluded ${rejectedUnknownCreationCount} pool(s) missing pool_created_at metadata.`,
     });
   }
 
@@ -373,7 +456,39 @@ export async function runHistoricalValuation(
     flags.push({
       code: 'LOOK_AHEAD_CANDLE_EXCLUDED',
       severity: 'warning',
-      message: `Excluded ${allExcludedLookAhead.length} containing minute candle(s) where candleStart + 60 > blockTime to prevent post-tx trade leakage.`,
+      message: `Excluded ${allExcludedLookAhead.length} containing 1m candle(s) where candleStart + 60 > blockTime (may include trades at or after blockTime).`,
+    });
+  }
+
+  if (discoveryTruncated) {
+    flags.push({
+      code: 'POOL_DISCOVERY_TRUNCATED',
+      severity: 'info',
+      message: `Pool discovery reached the ${MAX_POOL_PAGES}-page cap (${allCandidates.length} pools checked); older pools ranked beyond page ${MAX_POOL_PAGES} were not inspected.`,
+    });
+  }
+
+  if (unprobedEligiblePoolsCount > 0) {
+    flags.push({
+      code: 'UNPROBED_ELIGIBLE_POOLS',
+      severity: 'info',
+      message: `Sampled OHLCV for ${poolsToProbe.length} of ${eligiblePreTxPools.length} eligible pre-tx pools (${unprobedEligiblePoolsCount} lower-ranked eligible pools not probed).`,
+    });
+  }
+
+  if (partialProbeFailures > 0) {
+    flags.push({
+      code: 'OHLCV_PROBE_PARTIAL_FAILURE',
+      severity: 'warning',
+      message: `${partialProbeFailures} of ${poolsToProbe.length} pool OHLCV probe(s) failed upstream and were skipped.`,
+    });
+  }
+
+  if (denominationUnconfirmedCount > 0) {
+    flags.push({
+      code: 'CANDLE_DENOMINATION_UNCONFIRMED',
+      severity: 'warning',
+      message: `Ignored OHLCV candles from ${denominationUnconfirmedCount} pool(s) because CoinGecko meta.base.address did not confirm target mint denomination.`,
     });
   }
 
@@ -381,19 +496,35 @@ export async function runHistoricalValuation(
 
   if (!selectedOutcome || !selectedOutcome.latestValidCandle) {
     const noEligiblePool = eligiblePreTxPools.length === 0;
-    flags.push({
-      code: noEligiblePool ? 'NO_ELIGIBLE_PRE_TX_POOL' : 'NO_PRIOR_COMPLETED_CANDLE',
-      severity: 'critical',
-      message: noEligiblePool
-        ? `None of the ${allCandidates.length} checked pool(s) across ${pagesChecked} page(s) existed on or before ${blockTimeUtc}.`
-        : `Checked ${poolsToProbe.length} eligible pre-tx pool(s), but none had any completed 1-minute candle closing on or before ${blockTimeUtc}.`,
-    });
+    const onlyOver24h = !noEligiblePool && outcomesWithAnyCandle.length > 0 && outcomesWithin24h.length === 0;
+
+    if (onlyOver24h) {
+      const oldestFresh = outcomesWithAnyCandle.sort(
+        (a, b) => (a.candleAgeSeconds ?? Number.MAX_SAFE_INTEGER) - (b.candleAgeSeconds ?? Number.MAX_SAFE_INTEGER)
+      )[0];
+      const hoursOld = Math.round((oldestFresh.candleAgeSeconds ?? 0) / 3600);
+      flags.push({
+        code: 'CANDLE_EXCEEDED_24H_CAP',
+        severity: 'critical',
+        message: `Most recent completed pre-tx candle in sampled pools was ${hoursOld}h old (> 24h cap); abstaining rather than pricing off stale trades.`,
+      });
+    } else {
+      flags.push({
+        code: noEligiblePool ? 'NO_ELIGIBLE_PRE_TX_POOL' : 'NO_PRIOR_COMPLETED_CANDLE',
+        severity: 'critical',
+        message: noEligiblePool
+          ? `None of the ${allCandidates.length} checked pool(s) across ${pagesChecked} page(s) were confirmed to exist on or before ${blockTimeUtc}.`
+          : `Sampled ${poolsToProbe.length} eligible pre-tx pool(s), but none returned a usable completed 1-minute candle closing on or before ${blockTimeUtc}.`,
+      });
+    }
 
     evidence = {
       status: 'UNRESOLVED',
       statusReason: noEligiblePool
-        ? 'No eligible pre-transaction DEX pool existed at blockTime among checked pools. Price and USD value are left blank.'
-        : 'No completed pre-transfer 1-minute candle existed prior to blockTime in checked pools. Price and USD value are left blank.',
+        ? 'No eligible pre-transaction DEX pool was confirmed at blockTime among checked pools. Price and USD value are left blank.'
+        : onlyOver24h
+          ? 'No completed pre-transfer 1-minute candle existed within 24 hours prior to blockTime in sampled pools. Price and USD value are left blank.'
+          : 'No usable completed pre-transfer 1-minute candle was returned from sampled pre-tx pools. Price and USD value are left blank.',
       selectedPool: null,
       selectedPoolName: null,
       dex: null,
@@ -409,6 +540,7 @@ export async function runHistoricalValuation(
       preTxWindowVolumeUsd: null,
       preTxWindowBasis: null,
       totalValueUsd: null,
+      comparablePoolsCount: 0,
       multiPoolSpreadPct: null,
       recentPriorCandles: [],
       flags,
@@ -421,13 +553,16 @@ export async function runHistoricalValuation(
     const windowVolumeUsd = isFreshWindow
       ? selectedOutcome.recent60mVolumeUsd
       : selectedOutcome.allPriorCandlesVolumeUsd;
-    const multiPoolSpreadPct = computeMultiPoolSpreadPct(outcomesWithValidCandle, selectedOutcome);
+    const { spreadPct: multiPoolSpreadPct, comparablePoolsCount } = computeMultiPoolSpread(
+      outcomesWithin24h,
+      selectedOutcome
+    );
 
     if (selectedOutcome.candidate.targetRole === 'quote') {
       flags.push({
         code: 'TARGET_IS_QUOTE_TOKEN',
         severity: 'info',
-        message: `Target mint is the quote asset in ${selectedOutcome.candidate.name}; CoinGecko OHLCV was queried with explicit token=${mint}.`,
+        message: `Target mint is the quote asset in ${selectedOutcome.candidate.name}; CoinGecko OHLCV was queried with explicit token=${mint} and confirmed via meta.base.address.`,
       });
     }
 
@@ -456,18 +591,23 @@ export async function runHistoricalValuation(
 
     if (multiPoolSpreadPct !== null && multiPoolSpreadPct > MAX_MULTI_POOL_SPREAD_PCT) {
       isThin = true;
-      thinReasons.push(`${multiPoolSpreadPct.toFixed(1)}% spread across eligible pools (> ${MAX_MULTI_POOL_SPREAD_PCT}%)`);
+      thinReasons.push(`${multiPoolSpreadPct.toFixed(1)}% spread across ${comparablePoolsCount} eligible pools (> ${MAX_MULTI_POOL_SPREAD_PCT}%)`);
       flags.push({
         code: 'MULTI_POOL_SPREAD_OVER_10_PCT',
         severity: 'warning',
-        message: `Material cross-pool divergence: ${multiPoolSpreadPct.toFixed(2)}% price spread across eligible pre-tx pools.`,
+        message: `Material cross-pool divergence: ${multiPoolSpreadPct.toFixed(2)}% price spread across ${comparablePoolsCount} eligible pre-tx pools.`,
       });
     }
 
     const status: ValuationStatus = isThin ? 'THIN_MARKET' : 'OBSERVED';
+    const spreadSummary =
+      comparablePoolsCount >= 2 && multiPoolSpreadPct !== null
+        ? `across ${comparablePoolsCount} comparable pools (${multiPoolSpreadPct.toFixed(2)}% spread)`
+        : 'from a single qualifying pre-tx pool (multi-pool spread unavailable)';
+
     const statusReason = isThin
-      ? `Pre-transfer completed 1m candle observed, but flagged as THIN_MARKET: ${thinReasons.join('; ')}.`
-      : `Strictly prior completed 1m candle observed within 60 minutes with $${windowVolumeUsd.toFixed(2)} USD pre-transfer volume and consistent pool pricing.`;
+      ? `Pre-transfer completed 1m candle observed, flagged as THIN_MARKET: ${thinReasons.join('; ')}.`
+      : `Strictly prior completed 1m candle observed within 60 minutes with $${windowVolumeUsd.toFixed(2)} USD 60m pre-transfer volume ${spreadSummary}.`;
 
     const totalValueUsd = Number.isFinite(netAmountNumeric)
       ? netAmountNumeric * candle.closeUsd
@@ -491,70 +631,61 @@ export async function runHistoricalValuation(
       preTxWindowVolumeUsd: windowVolumeUsd,
       preTxWindowBasis,
       totalValueUsd,
+      comparablePoolsCount,
       multiPoolSpreadPct,
       recentPriorCandles: selectedOutcome.validPriorCandles.slice(0, 10),
       flags,
     };
   }
 
-  // 6. Build Naïve vs. Defensible comparison
+  // 6. Build Naïve vs. Defensible comparison (never mixing pools across look-ahead deltaPct!)
   const naiveTopPool = allCandidates[0] ?? null;
   let naivePoolPreTxCandlesCount: number | null = null;
-  let topPoolWasRejected = false;
+  const topPoolRejectedPostTx = Boolean(naiveTopPool && naiveTopPool.rejectionKind === 'POST_TX');
+  const topPoolRejectedUnknown = Boolean(
+    naiveTopPool && naiveTopPool.rejectionKind === 'UNKNOWN_CREATION'
+  );
 
   if (naiveTopPool) {
-    topPoolWasRejected =
-      naiveTopPool.poolCreatedAtEpoch === null || naiveTopPool.poolCreatedAtEpoch > blockTime;
-    if (topPoolWasRejected) {
-      // Secondary diagnostic probe: verify whether today's #1 pool had any pre-tx OHLCV candles
+    if (topPoolRejectedPostTx || topPoolRejectedUnknown) {
+      // Secondary diagnostic probe: verify whether today's #1 pool returned any completed pre-tx candles
       const naiveOhlcv = await client
-        .getPoolMinuteOhlcv(naiveTopPool.address, mint, blockTime, 5)
+        .getPoolMinuteOhlcv(naiveTopPool.address, mint, blockTime, 5, signal)
         .catch(() => null);
-      if (naiveOhlcv && (!naiveOhlcv.baseAddress || naiveOhlcv.baseAddress === mint)) {
-        const validNaiveCandles = naiveOhlcv.candles
-          .map((c) => buildCandleRecord(c, blockTime))
-          .filter((c): c is CandleRecord => c !== null);
-        naivePoolPreTxCandlesCount = validNaiveCandles.length;
+      if (naiveOhlcv && (naiveOhlcv.candles.length === 0 || naiveOhlcv.baseAddress === mint)) {
+        const completedNaiveCandles = naiveOhlcv.candles
+          .map((c) => buildCandleRecord(c, blockTime, null))
+          .filter((c): c is CandleRecord => c !== null && !c.isLookAhead);
+        naivePoolPreTxCandlesCount = completedNaiveCandles.length;
       }
     } else {
       const probedNaive = probedOutcomes.find(
         (o) => o.candidate.address === naiveTopPool.address
       );
       if (probedNaive) {
-        naivePoolPreTxCandlesCount =
-          probedNaive.validPriorCandles.length + probedNaive.excludedLookAheadCandles.length;
+        naivePoolPreTxCandlesCount = probedNaive.validPriorCandles.length;
       }
     }
   }
 
-  // Pick the most relevant look-ahead candle from the selected pool or #1 pool (avoid mixing unrelated pools)
-  const naiveTopProbed = naiveTopPool
-    ? probedOutcomes.find((o) => o.candidate.address === naiveTopPool.address)
-    : undefined;
-  const relevantLookAhead =
-    (selectedOutcome?.excludedLookAheadCandles[0]
-      ? {
-          ...selectedOutcome.excludedLookAheadCandles[0],
-          poolAddress: selectedOutcome.candidate.address,
-          poolName: selectedOutcome.candidate.name,
-          dex: selectedOutcome.candidate.dex,
-        }
-      : null) ??
-    (naiveTopProbed?.excludedLookAheadCandles[0]
-      ? {
-          ...naiveTopProbed.excludedLookAheadCandles[0],
-          poolAddress: naiveTopProbed.candidate.address,
-          poolName: naiveTopProbed.candidate.name,
-          dex: naiveTopProbed.candidate.dex,
-        }
-      : null);
+  // Strictly scope look-ahead comparison to the SELECTED pool ONLY so deltaPct never mixes two venues
+  const selectedLookAhead = selectedOutcome?.excludedLookAheadCandles[0]
+    ? {
+        ...selectedOutcome.excludedLookAheadCandles[0],
+        poolAddress: selectedOutcome.candidate.address,
+        poolName: selectedOutcome.candidate.name,
+        dex: selectedOutcome.candidate.dex,
+      }
+    : null;
 
   let trapType: TrapType = 'NONE';
-  if (topPoolWasRejected && relevantLookAhead) {
+  if (topPoolRejectedPostTx && selectedLookAhead) {
     trapType = 'POST_TX_POOL_AND_LOOK_AHEAD';
-  } else if (topPoolWasRejected) {
+  } else if (topPoolRejectedPostTx) {
     trapType = 'POST_TX_POOL';
-  } else if (relevantLookAhead) {
+  } else if (topPoolRejectedUnknown) {
+    trapType = 'UNKNOWN_POOL_CREATION';
+  } else if (selectedLookAhead) {
     trapType = 'LOOK_AHEAD_CANDLE';
   }
 
@@ -565,35 +696,52 @@ export async function runHistoricalValuation(
   let deltaUsdPerToken: number | null = null;
   let deltaTotalValueUsd: number | null = null;
   let deltaPct: number | null = null;
+  let deltaSuppressedReason: string | null = null;
 
-  if (relevantLookAhead) {
-    naiveHistoricalPriceUsd = relevantLookAhead.closeUsd;
-    naiveCandleStartUtc = relevantLookAhead.candleStartUtc;
-    naiveCandleCloseUtc = relevantLookAhead.candleCloseUtc;
+  if (selectedLookAhead) {
+    naiveHistoricalPriceUsd = selectedLookAhead.closeUsd;
+    naiveCandleStartUtc = selectedLookAhead.candleStartUtc;
+    naiveCandleCloseUtc = selectedLookAhead.candleCloseUtc;
     if (Number.isFinite(netAmountNumeric)) {
       naiveHistoricalValueUsd = netAmountNumeric * naiveHistoricalPriceUsd;
     }
     if (evidence.closePriceUsd !== null && evidence.closePriceUsd > 0) {
-      deltaUsdPerToken = naiveHistoricalPriceUsd - evidence.closePriceUsd;
-      deltaPct = (deltaUsdPerToken / evidence.closePriceUsd) * 100;
-      if (naiveHistoricalValueUsd !== null && evidence.totalValueUsd !== null) {
-        deltaTotalValueUsd = naiveHistoricalValueUsd - evidence.totalValueUsd;
+      if (
+        evidence.candleAgeSeconds !== null &&
+        evidence.candleAgeSeconds <= MAX_ADJACENT_LOOKAHEAD_AGE_SECONDS
+      ) {
+        deltaUsdPerToken = naiveHistoricalPriceUsd - evidence.closePriceUsd;
+        deltaPct = (deltaUsdPerToken / evidence.closePriceUsd) * 100;
+        if (naiveHistoricalValueUsd !== null && evidence.totalValueUsd !== null) {
+          deltaTotalValueUsd = naiveHistoricalValueUsd - evidence.totalValueUsd;
+        }
+      } else {
+        deltaSuppressedReason =
+          'Prior completed candle was >10 minutes before blockTime; percentage gap omitted because it reflects elapsed market drift rather than isolated look-ahead.';
       }
     }
   }
+
+  const probeCountText =
+    naivePoolPreTxCandlesCount === null
+      ? 'diagnostic pre-tx OHLCV probe was unavailable'
+      : `CoinGecko returned ${naivePoolPreTxCandlesCount} completed pre-tx candle(s) for it`;
 
   let failureReason: string | null = null;
   if (trapType === 'POST_TX_POOL' && naiveTopPool) {
     failureReason =
       `Today's #1 pool (${naiveTopPool.dex} ${naiveTopPool.name}) was created at ` +
-      `${naiveTopPool.poolCreatedAtUtc ?? 'unknown'}, after tx blockTime ${blockTimeUtc}. ` +
-      `CoinGecko returned ${naivePoolPreTxCandlesCount ?? 0} pre-tx candles for it; a naïve top-pool lookup fails or falls back to post-tx pricing.`;
-  } else if (trapType === 'LOOK_AHEAD_CANDLE' && relevantLookAhead) {
+      `${naiveTopPool.poolCreatedAtUtc}, after tx blockTime ${blockTimeUtc}. ` +
+      `For that pool, ${probeCountText}; a naïve top-pool lookup fails or risks falling back to post-tx pricing.`;
+  } else if (trapType === 'UNKNOWN_POOL_CREATION' && naiveTopPool) {
     failureReason =
-      `A naïve before_timestamp query returned the containing 1m candle (${relevantLookAhead.candleStartUtc} → ${relevantLookAhead.candleCloseUtc}), which includes post-tx trades after ${blockTimeUtc}.`;
-  } else if (trapType === 'POST_TX_POOL_AND_LOOK_AHEAD' && naiveTopPool && relevantLookAhead) {
+      `Today's #1 pool (${naiveTopPool.dex} ${naiveTopPool.name}) is missing pool_created_at metadata, so pre-tx existence at ${blockTimeUtc} could not be confirmed.`;
+  } else if (trapType === 'LOOK_AHEAD_CANDLE' && selectedLookAhead) {
     failureReason =
-      `Two simultaneous traps avoided: (1) Today's #1 pool (${naiveTopPool.dex} ${naiveTopPool.name}, created ${naiveTopPool.poolCreatedAtUtc ?? 'unknown'}) did not exist at ${blockTimeUtc}; and (2) the containing 1m candle (${relevantLookAhead.candleStartUtc} → ${relevantLookAhead.candleCloseUtc}) in ${relevantLookAhead.dex} ${relevantLookAhead.poolName} crosses blockTime and leaked future trades.`;
+      `A naïve before_timestamp query on ${selectedLookAhead.dex} ${selectedLookAhead.poolName} returned the containing 1m candle (${selectedLookAhead.candleStartUtc} → ${selectedLookAhead.candleCloseUtc}), which crosses ${blockTimeUtc} and may include trades at or after the transaction.`;
+  } else if (trapType === 'POST_TX_POOL_AND_LOOK_AHEAD' && naiveTopPool && selectedLookAhead) {
+    failureReason =
+      `Two timing traps avoided: (1) Today's #1 pool (${naiveTopPool.dex} ${naiveTopPool.name}, created ${naiveTopPool.poolCreatedAtUtc}) did not exist at ${blockTimeUtc}; and (2) the containing 1m candle (${selectedLookAhead.candleStartUtc} → ${selectedLookAhead.candleCloseUtc}) in ${selectedLookAhead.dex} ${selectedLookAhead.poolName} crosses blockTime and may include trades at or after the transaction.`;
   }
 
   const naiveComparison: NaiveComparison = {
@@ -606,6 +754,9 @@ export async function runHistoricalValuation(
     naivePoolPreTxCandlesCount,
     failureReason,
     excludedLookAheadCandles: allExcludedLookAhead,
+    naiveLookAheadPoolAddress: selectedLookAhead?.poolAddress ?? null,
+    naiveLookAheadPoolName: selectedLookAhead?.poolName ?? null,
+    naiveLookAheadPoolDex: selectedLookAhead?.dex ?? null,
     naiveHistoricalPriceUsd,
     naiveHistoricalValueUsd,
     naiveCandleStartUtc,
@@ -613,16 +764,20 @@ export async function runHistoricalValuation(
     deltaUsdPerToken,
     deltaTotalValueUsd,
     deltaPct,
+    deltaSuppressedReason,
   };
 
   const poolDiscovery: PoolDiscoverySummary = {
     pagesChecked,
     maxPagesLimit: MAX_POOL_PAGES,
+    discoveryTruncated,
     totalPoolsChecked: allCandidates.length,
-    rejectedPostTxCount: rejectedPostTxPools.length,
+    rejectedPostTxCount,
+    rejectedUnknownCreationCount,
     rejectedPostTxPools,
     eligiblePreTxPoolsCount: eligiblePreTxPools.length,
     probedPreTxPoolsCount: poolsToProbe.length,
+    unprobedEligiblePoolsCount,
     eligiblePreTxPools,
   };
 

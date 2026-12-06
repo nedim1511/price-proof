@@ -28,10 +28,10 @@
       <span class="hero-eyebrow">Analytics, Data &amp; Media · Historical Pricing Integrity</span>
       <h1>Two On-Chain Data Traps Silently Distort Solana Token Valuations.</h1>
       <p class="hero-lead">
-        Standard lookups query today's #1 pool or accept the minute candle containing a transaction — leaking
+        Standard lookups query today's #1 pool or accept the minute candle containing a transaction — exposing
         <strong>post-tx pools</strong> (<code>pool_created_at &gt; blockTime</code>) and
-        <strong>future trades</strong> (<code>candleStart + 60 &gt; blockTime</code>).
-        PriceProof decodes exact <code>preTokenBalances</code>/<code>postTokenBalances</code> deltas and isolates strictly prior completed 1-minute candles into a printable 1-page workpaper.
+        <strong>containing candles</strong> (<code>candleStart + 60 &gt; blockTime</code>).
+        PriceProof computes settled <code>preTokenBalances</code>/<code>postTokenBalances</code> deltas and isolates strictly prior completed 1-minute candles into a printable 1-page workpaper.
       </p>
     </div>
 
@@ -46,7 +46,7 @@
         <div class="case-tab-top">
           <span class="case-badge">{{ ex.badge }}</span>
           <span class="status-dot" [ngClass]="'dot-' + ex.expectedStatus.toLowerCase()">
-            {{ ex.expectedStatus }}
+            Expected: {{ ex.expectedStatus }}
           </span>
         </div>
         <div class="case-title">{{ ex.title }}</div>
@@ -156,15 +156,16 @@
             <span>Net credit: <strong class="mono">{{ formatTokenUi(c.netAmountUi) }}</strong></span>
             <span>Mint: <code class="mono">{{ shortAddress(c.mint) }}</code></span>
             <span>{{ c.tokenProgram }}</span>
-            <span class="warn-tag" *ngIf="c.hasOutgoingSplDelta">Also spent SPL token (swap leg)</span>
+            <span class="warn-tag" *ngIf="c.ineligibleReason">{{ c.ineligibleReason }}</span>
           </div>
         </div>
         <button
           type="button"
           class="btn-primary"
-          (click)="selectRecipientChoice(c.recipientWallet)"
+          [disabled]="!c.selectable"
+          (click)="selectRecipientChoice(sel.tx.signature, c.recipientWallet)"
         >
-          Value This Receipt
+          {{ c.selectable ? 'Value This Receipt' : 'Unsupported Leg' }}
         </button>
       </div>
     </div>

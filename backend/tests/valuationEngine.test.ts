@@ -254,4 +254,210 @@ test('ignores OHLCV payload if CoinGecko meta.base.address mismatches target min
 
   assert.equal(out.evidence.status, 'UNRESOLVED');
   assert.equal(out.evidence.closePriceUsd, null);
+  assert.ok(out.evidence.flags.some((f) => f.code === 'CANDLE_DENOMINATION_UNCONFIRMED'));
+});
+
+test('fails closed when CoinGecko meta.base.address is null/missing', async () => {
+  const client = makeMockClient({
+    poolsByPage: {
+      1: [
+        {
+          id: 'solana_quote_null',
+          address: 'QuotePoolNullMeta',
+          name: 'SOL / TARGET',
+          dex: 'orca',
+          poolCreatedAt: '2024-03-14T09:05:00Z',
+          baseTokenAddress: SOL_MINT,
+          quoteTokenAddress: TARGET_MINT,
+          reserveInUsd: 10000,
+          volume24hUsd: 5000,
+          baseTokenPriceUsd: 150,
+          quoteTokenPriceUsd: 0.0005,
+          tokenPriceUsd: null,
+        },
+      ],
+    },
+    ohlcvByPool: {
+      QuotePoolNullMeta: {
+        baseAddress: null,
+        quoteAddress: null,
+        candles: [[1777118280, 150, 151, 149, 150, 1000]],
+      },
+    },
+  });
+
+  const out = await runHistoricalValuation(client, {
+    mint: TARGET_MINT,
+    blockTime: BLOCK_TIME,
+    blockTimeUtc: new Date(BLOCK_TIME * 1000).toISOString(),
+    netAmountUi: '100',
+    tokenProgram: 'SPL Token',
+    nativeSolDeltaLamports: null,
+  });
+
+  assert.equal(out.evidence.status, 'UNRESOLVED');
+  assert.equal(out.evidence.closePriceUsd, null);
+  assert.ok(out.evidence.flags.some((f) => f.code === 'CANDLE_DENOMINATION_UNCONFIRMED'));
+});
+
+test('handles exact 60-minute volume, exact 10% spread boundary, sub-second pool_created_at, 24h cap, and unknown creation', async () => {
+  // 1) 60 completed minutes of $1 each -> $60 total -> OBSERVED, and exact 10% spread (1.00 vs 1.10) is NOT > 10%
+  const sixtyCandles: Array<[number, number, number, number, number, number]> = [];
+  for (let i = 1; i <= 60; i++) {
+    const start = 1777118340 - i * 60;
+    sixtyCandles.push([start, 1.0, 1.0, 1.0, 1.0, 1.0]);
+  }
+  const client1 = makeMockClient({
+    poolsByPage: {
+      1: [
+        {
+          id: 'p_subsec',
+          address: 'SubSecPostTx',
+          name: 'T / SOL',
+          dex: 'raydium',
+          poolCreatedAt: new Date(BLOCK_TIME * 1000 + 500).toISOString(), // +0.5s after blockTime!
+          baseTokenAddress: TARGET_MINT,
+          quoteTokenAddress: SOL_MINT,
+          reserveInUsd: 100_000,
+          volume24hUsd: 50_000,
+          baseTokenPriceUsd: 1,
+          quoteTokenPriceUsd: 150,
+          tokenPriceUsd: null,
+        },
+        {
+          id: 'p_60m',
+          address: 'Pool60Min',
+          name: 'T / USDC',
+          dex: 'orca',
+          poolCreatedAt: '2025-01-01T00:00:00Z',
+          baseTokenAddress: TARGET_MINT,
+          quoteTokenAddress: SOL_MINT,
+          reserveInUsd: 10_000,
+          volume24hUsd: 5_000,
+          baseTokenPriceUsd: 1,
+          quoteTokenPriceUsd: 150,
+          tokenPriceUsd: null,
+        },
+        {
+          id: 'p_spread10',
+          address: 'PoolSpread10',
+          name: 'T / SOL',
+          dex: 'meteora',
+          poolCreatedAt: '2025-01-01T00:00:00Z',
+          baseTokenAddress: TARGET_MINT,
+          quoteTokenAddress: SOL_MINT,
+          reserveInUsd: 10_000,
+          volume24hUsd: 5_000,
+          baseTokenPriceUsd: 1.1,
+          quoteTokenPriceUsd: 150,
+          tokenPriceUsd: null,
+        },
+      ],
+    },
+    ohlcvByPool: {
+      SubSecPostTx: { baseAddress: TARGET_MINT, quoteAddress: SOL_MINT, candles: [] },
+      Pool60Min: { baseAddress: TARGET_MINT, quoteAddress: SOL_MINT, candles: sixtyCandles },
+      PoolSpread10: {
+        baseAddress: TARGET_MINT,
+        quoteAddress: SOL_MINT,
+        candles: [[1777118280, 1.1, 1.1, 1.1, 1.1, 30]],
+      },
+    },
+  });
+
+  const out1 = await runHistoricalValuation(client1, {
+    mint: TARGET_MINT,
+    blockTime: BLOCK_TIME,
+    blockTimeUtc: new Date(BLOCK_TIME * 1000).toISOString(),
+    netAmountUi: '10',
+    tokenProgram: 'SPL Token',
+    nativeSolDeltaLamports: null,
+  });
+
+  assert.equal(out1.poolDiscovery.rejectedPostTxCount, 1); // SubSecPostTx rejected despite fractional second
+  assert.equal(out1.evidence.status, 'OBSERVED');
+  assert.equal(out1.evidence.selectedPool, 'Pool60Min');
+  assert.equal(out1.evidence.preTxWindowVolumeUsd, 60);
+  assert.equal(out1.evidence.multiPoolSpreadPct, 10);
+  assert.equal(out1.evidence.comparablePoolsCount, 2);
+
+  // 2) Candle > 24h old -> UNRESOLVED with CANDLE_EXCEEDED_24H_CAP
+  const clientOld = makeMockClient({
+    poolsByPage: {
+      1: [
+        {
+          id: 'p_old',
+          address: 'PoolOldCandle',
+          name: 'T / SOL',
+          dex: 'orca',
+          poolCreatedAt: '2024-01-01T00:00:00Z',
+          baseTokenAddress: TARGET_MINT,
+          quoteTokenAddress: SOL_MINT,
+          reserveInUsd: 1000,
+          volume24hUsd: 10,
+          baseTokenPriceUsd: 1,
+          quoteTokenPriceUsd: 150,
+          tokenPriceUsd: null,
+        },
+      ],
+    },
+    ohlcvByPool: {
+      PoolOldCandle: {
+        baseAddress: TARGET_MINT,
+        quoteAddress: SOL_MINT,
+        candles: [[BLOCK_TIME - 100_000, 1, 1, 1, 1, 500]],
+      },
+    },
+  });
+
+  const outOld = await runHistoricalValuation(clientOld, {
+    mint: TARGET_MINT,
+    blockTime: BLOCK_TIME,
+    blockTimeUtc: new Date(BLOCK_TIME * 1000).toISOString(),
+    netAmountUi: '10',
+    tokenProgram: 'SPL Token',
+    nativeSolDeltaLamports: null,
+  });
+
+  assert.equal(outOld.evidence.status, 'UNRESOLVED');
+  assert.equal(outOld.evidence.closePriceUsd, null);
+  assert.ok(outOld.evidence.flags.some((f) => f.code === 'CANDLE_EXCEEDED_24H_CAP'));
+
+  // 3) Missing pool_created_at -> UNKNOWN_POOL_CREATION (not POST_TX_POOL)
+  const clientUnknown = makeMockClient({
+    poolsByPage: {
+      1: [
+        {
+          id: 'p_unk',
+          address: 'PoolUnknownCreated',
+          name: 'T / SOL',
+          dex: 'orca',
+          poolCreatedAt: null,
+          baseTokenAddress: TARGET_MINT,
+          quoteTokenAddress: SOL_MINT,
+          reserveInUsd: 1000,
+          volume24hUsd: 10,
+          baseTokenPriceUsd: 1,
+          quoteTokenPriceUsd: 150,
+          tokenPriceUsd: null,
+        },
+      ],
+    },
+    ohlcvByPool: {
+      PoolUnknownCreated: { baseAddress: TARGET_MINT, quoteAddress: SOL_MINT, candles: [] },
+    },
+  });
+
+  const outUnknown = await runHistoricalValuation(clientUnknown, {
+    mint: TARGET_MINT,
+    blockTime: BLOCK_TIME,
+    blockTimeUtc: new Date(BLOCK_TIME * 1000).toISOString(),
+    netAmountUi: '10',
+    tokenProgram: 'SPL Token',
+    nativeSolDeltaLamports: null,
+  });
+
+  assert.equal(outUnknown.naiveComparison.trapType, 'UNKNOWN_POOL_CREATION');
+  assert.equal(outUnknown.poolDiscovery.rejectedPostTxCount, 0);
+  assert.equal(outUnknown.poolDiscovery.rejectedUnknownCreationCount, 1);
 });

@@ -44,10 +44,13 @@ export class SolanaRpcClient {
     this.rpcUrl = rpcUrl;
   }
 
-  async getTransaction(signature: string): Promise<RpcParsedTransaction | null> {
-    const firstAttempt = await this.callGetTransaction(signature, 0);
+  async getTransaction(
+    signature: string,
+    signal?: AbortSignal
+  ): Promise<RpcParsedTransaction | null> {
+    const firstAttempt = await this.callGetTransaction(signature, 0, signal);
     if (firstAttempt.retryWithVersion1) {
-      const retryAttempt = await this.callGetTransaction(signature, 1);
+      const retryAttempt = await this.callGetTransaction(signature, 1, signal);
       if (retryAttempt.error) {
         throw retryAttempt.error;
       }
@@ -61,12 +64,18 @@ export class SolanaRpcClient {
 
   private async callGetTransaction(
     signature: string,
-    maxSupportedTransactionVersion: number
+    maxSupportedTransactionVersion: number,
+    outerSignal?: AbortSignal
   ): Promise<{
     result?: RpcParsedTransaction | null;
     retryWithVersion1?: boolean;
     error?: EvaluationError;
   }> {
+    const timeoutSignal = AbortSignal.timeout(15_000);
+    const signal = outerSignal
+      ? AbortSignal.any([outerSignal, timeoutSignal])
+      : timeoutSignal;
+
     let response: Response;
     try {
       response = await fetch(this.rpcUrl, {
@@ -84,23 +93,28 @@ export class SolanaRpcClient {
             },
           ],
         }),
-        signal: AbortSignal.timeout(15_000),
+        signal,
       });
     } catch (err) {
+      console.warn(
+        '[priceproof-backend] Solana RPC transport error:',
+        sanitizeSecretError(err, [this.rpcUrl])
+      );
       return {
         error: new EvaluationError(
           'UPSTREAM_ERROR',
-          `Solana RPC request failed: ${sanitizeSecretError(err, [this.rpcUrl])}`,
+          'Solana RPC request timed out or failed to connect.',
           502
         ),
       };
     }
 
     if (!response.ok) {
+      console.warn(`[priceproof-backend] Solana RPC HTTP ${response.status}`);
       return {
         error: new EvaluationError(
           'UPSTREAM_ERROR',
-          `Solana RPC returned HTTP ${response.status}`,
+          `Solana RPC returned HTTP ${response.status}.`,
           502
         ),
       };
@@ -111,7 +125,7 @@ export class SolanaRpcClient {
       payload = (await response.json()) as typeof payload;
     } catch {
       return {
-        error: new EvaluationError('UPSTREAM_ERROR', 'Invalid JSON from Solana RPC', 502),
+        error: new EvaluationError('UPSTREAM_ERROR', 'Invalid JSON from Solana RPC.', 502),
       };
     }
 
@@ -119,13 +133,14 @@ export class SolanaRpcClient {
       if (maxSupportedTransactionVersion === 0 && payload.error.code === -32015) {
         return { retryWithVersion1: true };
       }
+      console.warn(
+        `[priceproof-backend] Solana RPC error (${payload.error.code ?? 'unknown'}):`,
+        sanitizeSecretError(payload.error.message ?? 'Unknown RPC error', [this.rpcUrl])
+      );
       return {
         error: new EvaluationError(
           'UPSTREAM_ERROR',
-          `Solana RPC error (${payload.error.code ?? 'unknown'}): ${sanitizeSecretError(
-            payload.error.message ?? 'Unknown RPC error',
-            [this.rpcUrl]
-          )}`,
+          `Solana RPC returned error code ${payload.error.code ?? 'unknown'}.`,
           502
         ),
       };

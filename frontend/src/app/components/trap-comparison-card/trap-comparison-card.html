@@ -1,14 +1,18 @@
 <section class="trap-card" [class.has-trap]="hasTrap">
   <header class="trap-card-header">
     <div>
-      <span class="eyebrow-pill" [class.pill-warn]="hasTrap" [class.pill-clean]="!hasTrap">
-        {{ hasTrap ? 'NAÏVE VS. DEFENSIBLE INSIGHT' : 'TEMPORAL INTEGRITY CHECK' }}
+      <span
+        class="eyebrow-pill"
+        [class.pill-warn]="hasTrap || workpaper.evidence.status === 'UNRESOLVED'"
+        [class.pill-clean]="!hasTrap && workpaper.evidence.status !== 'UNRESOLVED'"
+      >
+        {{ hasTrap ? 'NAÏVE VS. PRE-TRANSFER INSIGHT' : 'TEMPORAL INTEGRITY CHECK' }}
       </span>
       <h3>{{ trapHeadline }}</h3>
     </div>
     <div class="trap-metrics-strip" *ngIf="workpaper.naiveComparison.deltaPct !== null">
       <span class="delta-badge">
-        Naïve distortion: {{ formatSignedPct(workpaper.naiveComparison.deltaPct) }}
+        Containing vs. prior gap: {{ formatSignedPct(workpaper.naiveComparison.deltaPct) }}
       </span>
     </div>
   </header>
@@ -16,8 +20,23 @@
   <p class="trap-explanation" *ngIf="workpaper.naiveComparison.failureReason">
     {{ workpaper.naiveComparison.failureReason }}
   </p>
-  <p class="trap-explanation" *ngIf="!workpaper.naiveComparison.failureReason">
-    Today's #1 pool existed before the transaction timestamp and no containing look-ahead candle leaked post-transfer trades.
+  <p
+    class="trap-explanation"
+    *ngIf="!workpaper.naiveComparison.failureReason && !workpaper.naiveComparison.naivePoolName"
+  >
+    No CoinGecko-tracked DEX pools were returned for this token mint; price and USD value remain blank.
+  </p>
+  <p
+    class="trap-explanation"
+    *ngIf="!workpaper.naiveComparison.failureReason && workpaper.naiveComparison.naivePoolName && workpaper.evidence.status === 'UNRESOLVED'"
+  >
+    Today's #1 pool existed before the transaction timestamp, but sampled eligible pools returned no completed 1m candle within 24 hours prior to blockTime.
+  </p>
+  <p
+    class="trap-explanation"
+    *ngIf="!workpaper.naiveComparison.failureReason && workpaper.naiveComparison.naivePoolName && workpaper.evidence.status !== 'UNRESOLVED'"
+  >
+    Today's #1 pool existed before the transaction timestamp and no containing minute candle crossed blockTime in the selected pool.
   </p>
 
   <!-- Visual Temporal Sequence -->
@@ -31,7 +50,7 @@
       <div class="timeline-node node-missing">
         <span class="node-tag">1. PRE-TX MARKET</span>
         <span class="node-time mono">No completed pre-tx candle</span>
-        <span class="node-sub">0 eligible prior candles</span>
+        <span class="node-sub">0 usable prior candles within 24h</span>
       </div>
     </ng-template>
 
@@ -43,12 +62,12 @@
       <span class="node-sub">Slot {{ workpaper.tx.slot.toLocaleString('en-US') }}</span>
     </div>
 
-    <div class="timeline-arrow" *ngIf="hasLookAheadTrap || hasPostTxPoolTrap">→</div>
+    <div class="timeline-arrow" *ngIf="hasLookAheadTrap || hasPostTxPoolTrap || hasUnknownCreationTrap">→</div>
 
     <div class="timeline-node node-trap" *ngIf="hasLookAheadTrap">
-      <span class="node-tag">EXCLUDED LOOK-AHEAD</span>
+      <span class="node-tag">EXCLUDED CONTAINING 1M</span>
       <span class="node-time mono">{{ formatUtcReadable(workpaper.naiveComparison.naiveCandleCloseUtc) }}</span>
-      <span class="node-sub">Contains post-tx trades (candleStart + 60 &gt; blockTime)</span>
+      <span class="node-sub">Crosses blockTime (may include at/after-tx trades)</span>
     </div>
 
     <div class="timeline-node node-trap" *ngIf="hasPostTxPoolTrap">
@@ -56,9 +75,15 @@
       <span class="node-time mono">{{ formatUtcReadable(workpaper.naiveComparison.naivePoolCreatedAtUtc) }}</span>
       <span class="node-sub">{{ workpaper.naiveComparison.naivePoolDex }} {{ workpaper.naiveComparison.naivePoolName }}</span>
     </div>
+
+    <div class="timeline-node node-trap" *ngIf="hasUnknownCreationTrap">
+      <span class="node-tag">EXCLUDED #1 POOL</span>
+      <span class="node-time mono">Creation time missing</span>
+      <span class="node-sub">{{ workpaper.naiveComparison.naivePoolDex }} {{ workpaper.naiveComparison.naivePoolName }}</span>
+    </div>
   </div>
 
-  <!-- Visual 1-Minute OHLCV Candle Window vs. Transaction Boundary -->
+  <!-- Visual Ordered 1-Minute OHLCV Candle Window vs. Transaction Boundary -->
   <app-candle-timeline-chart [workpaper]="workpaper" />
 
   <!-- Side-by-Side Comparison Grid -->
@@ -68,13 +93,13 @@
       <div class="comp-col-head">
         <span class="comp-badge badge-naive">Naïve API Lookup</span>
         <span class="comp-pool mono" *ngIf="workpaper.naiveComparison.naivePoolName">
-          {{ workpaper.naiveComparison.naivePoolDex }} · {{ workpaper.naiveComparison.naivePoolName }}
+          Top #1: {{ workpaper.naiveComparison.naivePoolDex }} · {{ workpaper.naiveComparison.naivePoolName }}
         </span>
       </div>
 
       <dl class="comp-dl">
         <div class="comp-row">
-          <dt>Candidate Pool Selected</dt>
+          <dt>Today's #1 Ranked Pool</dt>
           <dd class="mono">
             {{ workpaper.naiveComparison.naivePoolName || 'None returned' }}
             <span class="sub-tag" *ngIf="workpaper.naiveComparison.naivePoolAddress">
@@ -83,55 +108,67 @@
           </dd>
         </div>
 
-        <div class="comp-row">
+        <div class="comp-row" *ngIf="workpaper.naiveComparison.naivePoolName">
           <dt>Pool Created (UTC)</dt>
-          <dd class="mono" [class.text-danger]="hasPostTxPoolTrap">
+          <dd class="mono" [class.text-danger]="hasPostTxPoolTrap || hasUnknownCreationTrap">
             {{ formatUtcReadable(workpaper.naiveComparison.naivePoolCreatedAtUtc) }}
             <span class="inline-flag" *ngIf="hasPostTxPoolTrap">POST-TX POOL</span>
+            <span class="inline-flag" *ngIf="hasUnknownCreationTrap">UNKNOWN</span>
           </dd>
         </div>
 
-        <div class="comp-row" *ngIf="hasPostTxPoolTrap">
-          <dt>Pre-Tx OHLCV in #1 Pool</dt>
+        <div class="comp-row" *ngIf="hasPostTxPoolTrap || hasUnknownCreationTrap">
+          <dt>Completed Pre-Tx Candles (#1)</dt>
           <dd class="text-danger">
-            {{ workpaper.naiveComparison.naivePoolPreTxCandlesCount ?? 0 }} candles (historical query fails)
+            <ng-container *ngIf="workpaper.naiveComparison.naivePoolPreTxCandlesCount !== null; else probeUnavail">
+              {{ workpaper.naiveComparison.naivePoolPreTxCandlesCount }} completed candle(s)
+            </ng-container>
+            <ng-template #probeUnavail>Not checked / probe unavailable</ng-template>
           </dd>
         </div>
 
-        <div class="comp-row" *ngIf="hasPostTxPoolTrap && workpaper.naiveComparison.naivePoolCurrentSpotUsd !== null">
-          <dt>Post-Tx Spot Fallback Risk</dt>
+        <div class="comp-row" *ngIf="(hasPostTxPoolTrap || hasUnknownCreationTrap) && workpaper.naiveComparison.naivePoolCurrentSpotUsd !== null">
+          <dt>Today's Spot on #1 Pool</dt>
           <dd class="mono text-muted">
             {{ formatUsdPrice(workpaper.naiveComparison.naivePoolCurrentSpotUsd) }}
-            <span class="sub-tag">(today's spot, invalid for tx date)</span>
+            <span class="sub-tag">(current spot, invalid for historical tx)</span>
           </dd>
         </div>
 
         <div class="comp-row" *ngIf="hasLookAheadTrap">
-          <dt>Containing Candle Window</dt>
+          <dt>Containing Candle ({{ workpaper.naiveComparison.naiveLookAheadPoolDex }} {{ workpaper.naiveComparison.naiveLookAheadPoolName }})</dt>
           <dd class="mono text-danger">
             {{ formatUtcReadable(workpaper.naiveComparison.naiveCandleStartUtc) }}
-            <span class="inline-flag">LOOK-AHEAD</span>
+            <span class="inline-flag">CROSSES TX</span>
           </dd>
         </div>
 
         <div class="comp-row" *ngIf="hasLookAheadTrap">
-          <dt>Naïve Look-Ahead Price</dt>
+          <dt>Containing Candle Close</dt>
           <dd class="mono strong-val text-danger">
             {{ formatUsdPrice(workpaper.naiveComparison.naiveHistoricalPriceUsd) }}
             <span class="sub-tag">
               ({{ formatUsdValue(workpaper.naiveComparison.naiveHistoricalValueUsd) }} total)
             </span>
+            <span class="sub-tag" *ngIf="workpaper.naiveComparison.deltaSuppressedReason">
+              {{ workpaper.naiveComparison.deltaSuppressedReason }}
+            </span>
           </dd>
         </div>
 
-        <div class="comp-row" *ngIf="!hasPostTxPoolTrap && !hasLookAheadTrap">
+        <div class="comp-row" *ngIf="!hasPostTxPoolTrap && !hasUnknownCreationTrap && !hasLookAheadTrap">
           <dt>Pool &amp; Window Status</dt>
-          <dd>Top-ranked pool predates tx; no containing look-ahead candle returned.</dd>
+          <dd *ngIf="workpaper.naiveComparison.naivePoolName">
+            Top-ranked pool predates tx; no containing candle crossed blockTime in the selected pool.
+          </dd>
+          <dd *ngIf="!workpaper.naiveComparison.naivePoolName">
+            No CoinGecko-tracked pool found for this mint.
+          </dd>
         </div>
       </dl>
     </div>
 
-    <!-- Right: Defensible PriceProof -->
+    <!-- Right: Pre-Transfer PriceProof -->
     <div class="comp-col comp-defensible" [class.comp-unresolved]="workpaper.evidence.status === 'UNRESOLVED'">
       <div class="comp-col-head">
         <span class="comp-badge" [ngClass]="'badge-' + workpaper.evidence.status.toLowerCase()">
@@ -147,7 +184,10 @@
           <dt>Pools Filtered</dt>
           <dd>
             Checked {{ workpaper.poolDiscovery.totalPoolsChecked }} across {{ workpaper.poolDiscovery.pagesChecked }} page(s) ·
-            <strong>{{ workpaper.poolDiscovery.rejectedPostTxCount }}</strong> rejected post-tx
+            <strong>{{ workpaper.poolDiscovery.rejectedPostTxCount }}</strong> post-tx
+            <ng-container *ngIf="workpaper.poolDiscovery.rejectedUnknownCreationCount > 0">
+              · {{ workpaper.poolDiscovery.rejectedUnknownCreationCount }} unknown date
+            </ng-container>
           </dd>
         </div>
 
@@ -158,7 +198,9 @@
               {{ workpaper.evidence.dex }} · {{ workpaper.evidence.selectedPoolName }}
               <span class="sub-tag">({{ formatUtcReadable(workpaper.evidence.poolCreatedAtUtc) }})</span>
             </ng-container>
-            <ng-template #noPool>None existed before tx blockTime</ng-template>
+            <ng-template #noPool>
+              {{ workpaper.poolDiscovery.eligiblePreTxPoolsCount > 0 ? 'Eligible pre-tx pool(s) had no usable candle' : 'No eligible pre-tx pool confirmed' }}
+            </ng-template>
           </dd>
         </div>
 
@@ -169,12 +211,12 @@
               Closed {{ formatUtcReadable(workpaper.evidence.candleCloseUtc) }}
               <span class="sub-tag">({{ formatDurationSeconds(workpaper.evidence.candleAgeSeconds) }} prior)</span>
             </ng-container>
-            <ng-template #noCandle>None available prior to blockTime</ng-template>
+            <ng-template #noCandle>None available within 24h prior to blockTime</ng-template>
           </dd>
         </div>
 
         <div class="comp-row">
-          <dt>Defensible Unit Price</dt>
+          <dt>Pre-Transfer Unit Price</dt>
           <dd class="mono strong-val" [class.text-unresolved]="workpaper.evidence.status === 'UNRESOLVED'">
             <ng-container *ngIf="workpaper.evidence.closePriceUsd !== null; else blankPrice">
               {{ formatUsdPrice(workpaper.evidence.closePriceUsd) }}
@@ -184,7 +226,7 @@
         </div>
 
         <div class="comp-row">
-          <dt>Defensible Receipt Value</dt>
+          <dt>Pre-Transfer Receipt Value</dt>
           <dd class="mono strong-val" [class.text-unresolved]="workpaper.evidence.status === 'UNRESOLVED'">
             <ng-container *ngIf="workpaper.evidence.totalValueUsd !== null; else blankVal">
               {{ formatUsdValue(workpaper.evidence.totalValueUsd) }}

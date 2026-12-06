@@ -20,7 +20,7 @@ export function createApp(deps: AppDependencies): express.Express {
   const { config } = deps;
   const app = express();
 
-  app.set('trust proxy', 1);
+  app.set('trust proxy', config.trustProxy);
   app.use(helmet());
   app.use(express.json({ limit: '32kb' }));
   app.use(
@@ -47,6 +47,7 @@ export function createApp(deps: AppDependencies): express.Express {
     max: config.rateLimitMaxPerWindow,
     standardHeaders: true,
     legacyHeaders: false,
+    validate: { xForwardedForHeader: false },
     handler: (_req, res) => {
       res.status(429).json({
         error: {
@@ -87,6 +88,13 @@ export function createApp(deps: AppDependencies): express.Express {
   });
 
   app.post('/api/evaluate', evaluateLimiter, async (req, res, next) => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), config.requestDeadlineMs);
+    const onClose = () => {
+      if (!res.writableEnded) controller.abort();
+    };
+    res.on('close', onClose);
+
     try {
       if (typeof req.body !== 'object' || req.body === null || Array.isArray(req.body)) {
         throw new EvaluationError(
@@ -96,14 +104,25 @@ export function createApp(deps: AppDependencies): express.Express {
         );
       }
       const { signature, recipientWallet } = req.body as Record<string, unknown>;
-      const result = await evaluateService.evaluate(signature, recipientWallet);
-      res.json(result);
+      const result = await evaluateService.evaluate(
+        signature,
+        recipientWallet,
+        controller.signal
+      );
+      if (!res.writableEnded) {
+        res.json(result);
+      }
     } catch (err) {
       next(err);
+    } finally {
+      clearTimeout(timer);
+      res.off('close', onClose);
     }
   });
 
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
+    if (res.headersSent) return;
+
     if (err instanceof EvaluationError) {
       res.status(err.httpStatus).json({
         error: {

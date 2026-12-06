@@ -10,6 +10,9 @@ export const SPL_TOKEN_PROGRAM_ID = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA
 export const TOKEN_2022_PROGRAM_ID = 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb';
 export const WRAPPED_SOL_MINT = 'So11111111111111111111111111111111111111112';
 
+const SOL_BUY_OUTFLOW_THRESHOLD_LAMPORTS = -5_000_000n; // > 0.005 SOL (exceeds tx fee + ATA rent)
+const SOL_SELL_INFLOW_THRESHOLD_LAMPORTS = 1_000_000n; // > 0.001 SOL received by SPL sender
+
 export function formatTokenAmount(rawDelta: bigint, decimals: number): string {
   if (rawDelta === 0n) return '0';
   const sign = rawDelta < 0n ? '-' : '';
@@ -69,10 +72,10 @@ function parseValidatedTokenBalance(entry: RpcTokenBalance): {
   };
 }
 
-function computeNativeSolDelta(
+function computeNativeSolDeltaBigInt(
   tx: RpcParsedTransaction,
   walletAddress: string
-): string | null {
+): bigint | null {
   const preBalances = tx.meta?.preBalances;
   const postBalances = tx.meta?.postBalances;
   const staticKeys = tx.transaction?.message?.accountKeys ?? [];
@@ -88,8 +91,45 @@ function computeNativeSolDelta(
   if (idx === -1 || idx >= preBalances.length || idx >= postBalances.length) {
     return null;
   }
-  const delta = BigInt(postBalances[idx]) - BigInt(preBalances[idx]);
-  return delta.toString();
+  return BigInt(postBalances[idx]) - BigInt(preBalances[idx]);
+}
+
+function detectSolSwapReason(
+  tx: RpcParsedTransaction,
+  recipientWallet: string,
+  mint: string,
+  allNonZero: OwnerMintDelta[]
+): string | null {
+  const recipientSolDelta = computeNativeSolDeltaBigInt(tx, recipientWallet);
+  const sameMintSenders = allNonZero.filter(
+    (d) => d.mint === mint && d.deltaRaw < 0n && d.owner !== recipientWallet
+  );
+
+  // Pure SOL -> WSOL self-wrap (no counterparty sent WSOL, user converted own SOL)
+  if (
+    mint === WRAPPED_SOL_MINT &&
+    sameMintSenders.length === 0 &&
+    recipientSolDelta !== null &&
+    recipientSolDelta < -1_000_000n
+  ) {
+    return 'Native SOL-to-WSOL self-wrap detected rather than an incoming token receipt.';
+  }
+
+  if (sameMintSenders.length > 0) {
+    // Buy funded with native SOL: recipient spent >0.005 SOL while counterparty sent the token
+    if (recipientSolDelta !== null && recipientSolDelta < SOL_BUY_OUTFLOW_THRESHOLD_LAMPORTS) {
+      return 'Likely SOL-funded swap/purchase detected: recipient wallet had a material native SOL outflow (> 0.005 SOL) alongside an incoming SPL token credit from a counterparty.';
+    }
+    // Sell settled in native SOL: the SPL sender received native SOL (>0.001 SOL) in return
+    for (const sender of sameMintSenders) {
+      const senderSolDelta = computeNativeSolDeltaBigInt(tx, sender.owner);
+      if (senderSolDelta !== null && senderSolDelta > SOL_SELL_INFLOW_THRESHOLD_LAMPORTS) {
+        return 'Likely SOL-settled swap/sale detected: the token sender received native SOL in exchange for the transferred tokens.';
+      }
+    }
+  }
+
+  return null;
 }
 
 export type DecodedTransactionResult =
@@ -161,6 +201,14 @@ export function decodeReceiptFromTransaction(
     );
   }
 
+  if (!Array.isArray(tx.meta.preTokenBalances) || !Array.isArray(tx.meta.postTokenBalances)) {
+    throw new EvaluationError(
+      'UNSUPPORTED_SHAPE',
+      'RPC response is missing preTokenBalances or postTokenBalances snapshots; cannot safely compute net balance deltas.',
+      422
+    );
+  }
+
   const txSummary: TxSummary = {
     signature,
     blockTime: tx.blockTime,
@@ -170,8 +218,8 @@ export function decodeReceiptFromTransaction(
     solscanUrl: `https://solscan.io/tx/${signature}`,
   };
 
-  const preBalances = tx.meta.preTokenBalances ?? [];
-  const postBalances = tx.meta.postTokenBalances ?? [];
+  const preBalances = tx.meta.preTokenBalances;
+  const postBalances = tx.meta.postTokenBalances;
   const byAccount = new Map<number, AccountDeltaEntry>();
 
   for (const pre of preBalances) {
@@ -247,6 +295,12 @@ export function decodeReceiptFromTransaction(
   const ownersWithOutgoingSpl = new Set(
     allNonZero.filter((d) => d.deltaRaw < 0n).map((d) => d.owner)
   );
+  const positiveCountByOwner = new Map<string, number>();
+  for (const d of allNonZero) {
+    if (d.deltaRaw > 0n) {
+      positiveCountByOwner.set(d.owner, (positiveCountByOwner.get(d.owner) ?? 0) + 1);
+    }
+  }
 
   const normalizedRecipient = recipientWallet?.trim() || undefined;
 
@@ -271,6 +325,15 @@ export function decodeReceiptFromTransaction(
         );
       }
 
+      const solSwapReason = detectSolSwapReason(tx, only.owner, only.mint, allNonZero);
+      if (solSwapReason) {
+        throw new EvaluationError('UNSUPPORTED_SHAPE', solSwapReason, 422, {
+          recipientWallet: only.owner,
+          mint: only.mint,
+        });
+      }
+
+      const nativeSolDelta = computeNativeSolDeltaBigInt(tx, only.owner);
       return {
         kind: 'DECODED',
         tx: txSummary,
@@ -281,30 +344,43 @@ export function decodeReceiptFromTransaction(
           netAmountUi: formatTokenAmount(only.deltaRaw, only.decimals),
           balanceDeltaRaw: only.deltaRaw.toString(),
           tokenProgram: only.tokenProgram,
-          nativeSolDeltaLamports: computeNativeSolDelta(tx, only.owner),
+          nativeSolDeltaLamports: nativeSolDelta !== null ? nativeSolDelta.toString() : null,
           autoSelectedRecipient: true,
         },
       };
     }
 
     const recipientChoices: RecipientChoice[] = allPositive
-      .map((d) => ({
-        recipientWallet: d.owner,
-        mint: d.mint,
-        decimals: d.decimals,
-        netAmountUi: formatTokenAmount(d.deltaRaw, d.decimals),
-        balanceDeltaRaw: d.deltaRaw.toString(),
-        tokenProgram: d.tokenProgram,
-        hasOutgoingSplDelta: ownersWithOutgoingSpl.has(d.owner),
-        isWrappedSol: d.mint === WRAPPED_SOL_MINT,
-      }))
+      .map((d) => {
+        const hasOutgoing = ownersWithOutgoingSpl.has(d.owner);
+        const hasMultiplePositiveMints = (positiveCountByOwner.get(d.owner) ?? 0) > 1;
+        const solSwapReason = detectSolSwapReason(tx, d.owner, d.mint, allNonZero);
+
+        let ineligibleReason: string | undefined;
+        if (hasOutgoing) {
+          ineligibleReason = 'Wallet also spent an SPL token in this transaction (swap leg).';
+        } else if (hasMultiplePositiveMints) {
+          ineligibleReason = 'Wallet received multiple distinct SPL mints in one transaction.';
+        } else if (solSwapReason) {
+          ineligibleReason = solSwapReason;
+        }
+
+        return {
+          recipientWallet: d.owner,
+          mint: d.mint,
+          decimals: d.decimals,
+          netAmountUi: formatTokenAmount(d.deltaRaw, d.decimals),
+          balanceDeltaRaw: d.deltaRaw.toString(),
+          tokenProgram: d.tokenProgram,
+          hasOutgoingSplDelta: hasOutgoing,
+          isWrappedSol: d.mint === WRAPPED_SOL_MINT,
+          selectable: ineligibleReason === undefined,
+          ineligibleReason,
+        };
+      })
       .sort((a, b) => {
-        if (a.hasOutgoingSplDelta !== b.hasOutgoingSplDelta) {
-          return a.hasOutgoingSplDelta ? 1 : -1;
-        }
-        if (a.isWrappedSol !== b.isWrappedSol) {
-          return a.isWrappedSol ? 1 : -1;
-        }
+        if (a.selectable !== b.selectable) return a.selectable ? -1 : 1;
+        if (a.isWrappedSol !== b.isWrappedSol) return a.isWrappedSol ? 1 : -1;
         return Number(b.netAmountUi) - Number(a.netAmountUi);
       });
 
@@ -312,7 +388,7 @@ export function decodeReceiptFromTransaction(
       kind: 'RECIPIENT_SELECTION_REQUIRED',
       tx: txSummary,
       recipientChoices,
-      message: `Detected ${recipientChoices.length} positive SPL balance credits in this transaction. Select the recipient wallet you want to value.`,
+      message: `Detected ${recipientChoices.length} positive SPL balance credits in this transaction. Select an eligible recipient wallet to value.`,
     };
   }
 
@@ -365,6 +441,15 @@ export function decodeReceiptFromTransaction(
   }
 
   const target = walletPositive[0];
+  const solSwapReason = detectSolSwapReason(tx, normalizedRecipient, target.mint, allNonZero);
+  if (solSwapReason) {
+    throw new EvaluationError('UNSUPPORTED_SHAPE', solSwapReason, 422, {
+      recipientWallet: normalizedRecipient,
+      mint: target.mint,
+    });
+  }
+
+  const nativeSolDelta = computeNativeSolDeltaBigInt(tx, normalizedRecipient);
   return {
     kind: 'DECODED',
     tx: txSummary,
@@ -375,7 +460,7 @@ export function decodeReceiptFromTransaction(
       netAmountUi: formatTokenAmount(target.deltaRaw, target.decimals),
       balanceDeltaRaw: target.deltaRaw.toString(),
       tokenProgram: target.tokenProgram,
-      nativeSolDeltaLamports: computeNativeSolDelta(tx, normalizedRecipient),
+      nativeSolDeltaLamports: nativeSolDelta !== null ? nativeSolDelta.toString() : null,
       autoSelectedRecipient: false,
     },
   };

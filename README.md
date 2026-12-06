@@ -42,27 +42,28 @@ All API credentials (`SOLANA_RPC_URL` and `COINGECKO_API_KEY`) stay strictly ser
   - `FAILED_TRANSACTION` (`meta.err !== null`)
   - `UNAVAILABLE_IN_RPC` (`result === null`)
   - `MISSING_BLOCK_TIME` (`blockTime === null`)
-  - `UNSUPPORTED_SHAPE` (native SOL-only transfers, multi-leg SPL swaps where the wallet both spent and received SPL tokens, unparseable/confidential Token-2022 balances)
+  - `UNSUPPORTED_SHAPE` (native SOL-only transfers, SPL-to-SPL or SOL-settled swaps, SOL-to-WSOL self-wraps, mid-tx ownership changes, missing pre/post balance snapshots, or unparseable/confidential Token-2022 balances)
   - `RECIPIENT_SELECTION_REQUIRED` (multi-recipient distributions when `recipientWallet` is omitted)
 
 ### 2. CoinGecko Pro Onchain API (`https://pro-api.coingecko.com/api/v3`)
 Authenticated server-side via `x-cg-pro-api-key`:
 1. `GET /onchain/networks/solana/tokens/{mint}` — token symbol, name, decimals metadata.
 2. `GET /onchain/networks/solana/tokens/{mint}/pools?page={1..5}` — paginated pool discovery (bounded to 5 pages / 100 pools). Rejects every pool with `pool_created_at > txBlockTime` (preserving rejected higher-ranked pools for workpaper documentation).
-3. `GET /onchain/networks/solana/pools/{pool_address}/ohlcv/minute?aggregate=1&before_timestamp={blockTime}&limit=20&currency=usd&token={mint}&include_empty_intervals=false` — probes up to the top 5 eligible pre-tx pools:
-   - Always passes **explicit `token={mint}`** (essential whenever the target mint is the quote token in the pool, verified against `meta.base.address`).
+3. `GET /onchain/networks/solana/pools/{pool_address}/ohlcv/minute?aggregate=1&before_timestamp={blockTime}&limit=65&currency=usd&token={mint}&include_empty_intervals=false` — probes up to the top 5 eligible pre-tx pools:
+   - Always passes **explicit `token={mint}`** and **fails closed** unless CoinGecko's response confirms `meta.base.address === mint`.
    - Leaves empty-interval filling **disabled** (`include_empty_intervals=false`) so thin pools never synthesize fake flat candles.
-   - Enforces strict **`candleStart + 60 <= blockTime`** filtering, isolating any containing look-ahead candle for the side-by-side comparison.
-   - Ranks eligible pre-tx pools by **observed pre-transfer candle volume and freshness**, not today's reserve/liquidity.
+   - Fetches 65 minute buckets so the 60-minute pre-transfer volume window is not truncated on active pools.
+   - Enforces strict **`pool_created_at <= blockTime`** (millisecond precision) and **`candleStart + 60 <= blockTime`** filtering, isolating any containing candle in the selected pool for comparison.
+   - Ranks eligible pre-tx pools by **observed pre-transfer candle volume and freshness**, not today's reserve/liquidity, and discloses pool discovery truncation (`POOL_DISCOVERY_TRUNCATED`) and unsampled eligible pools (`UNPROBED_ELIGIBLE_POOLS`).
 
 ### 3. Honest Classification Rules
-- **`OBSERVED`**: Eligible pre-tx pool found, completed prior 1m candle closed `<= 60` minutes before `blockTime`, `>= $25 USD` pre-tx window volume, and `<= 10%` cross-pool spread.
-- **`THIN_MARKET`**: Prior completed 1m candle exists, but candle age `> 60` minutes, pre-tx volume `< $25 USD`, or eligible pools diverge `> 10%`.
-- **`UNRESOLVED`**: Zero eligible pre-tx pools existed at `blockTime` among checked pools, or zero completed pre-tx trades existed. **Price and USD value remain blank (`null` / `—`), never `$0`.**
+- **`OBSERVED`**: Eligible pre-tx pool found, completed prior 1m candle closed `<= 60` minutes before `blockTime`, `>= $25 USD` 60m pre-tx volume, and `<= 10%` cross-pool spread (when `>= 2` comparable pools qualify).
+- **`THIN_MARKET`**: Prior completed 1m candle exists within 24 hours, but candle age is `> 60` minutes, pre-tx volume is `< $25 USD`, or eligible pools diverge `> 10%`.
+- **`UNRESOLVED`**: Zero eligible pre-tx pools confirmed at `blockTime` among checked pools, zero usable completed pre-tx candles within 24 hours, or unconfirmed denomination metadata. **Price and USD value remain blank (`null` / `—`), never `$0`.**
 
 ---
 
-## Verified Mainnet Results (Real On-Chain Benchmark)
+## Observed Mainnet Benchmark (15 Live Transactions)
 
 We evaluated **15 live Solana mainnet transactions** end-to-end against archival Helius RPC (verified back to March 2025) + CoinGecko Pro API:
 
@@ -100,7 +101,9 @@ We evaluated **15 live Solana mainnet transactions** end-to-end against archival
    ```
    Required variables in `backend/.env`:
    ```env
+   HOST=127.0.0.1
    PORT=3102
+   TRUST_PROXY=false
    API_BASE_URL=http://localhost:3102
    FRONTEND_ORIGIN=http://localhost:4302
    SOLANA_RPC_URL=https://mainnet.helius-rpc.com/?api-key=YOUR_HELIUS_KEY

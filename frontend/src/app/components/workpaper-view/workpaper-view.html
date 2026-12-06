@@ -6,6 +6,14 @@
         <span class="wp-doc-label">PRICEPROOF VALUATION WORKPAPER</span>
         <span class="wp-ver mono">Method v{{ workpaper.meta.methodVersion }}</span>
         <span class="wp-cache-pill" *ngIf="workpaper.meta.cached">Cached Snapshot</span>
+        <a
+          [href]="workpaper.meta.attributionUrl"
+          target="_blank"
+          rel="noopener"
+          class="wp-header-cg print-only-inline"
+        >
+          {{ workpaper.meta.attribution }}
+        </a>
       </div>
       <h2>
         {{ workpaper.receipt.symbol || shortAddress(workpaper.receipt.mint) }}
@@ -168,9 +176,12 @@
           <dd class="mono">
             <ng-container *ngIf="workpaper.evidence.candleVolumeUsd !== null; else noVolSpread">
               {{ formatUsdValue(workpaper.evidence.candleVolumeUsd) }}
-              <span *ngIf="workpaper.evidence.multiPoolSpreadPct !== null">
-                · {{ workpaper.evidence.multiPoolSpreadPct.toFixed(2) }}% cross-pool spread
+              <span *ngIf="workpaper.evidence.multiPoolSpreadPct !== null; else singlePoolSpread">
+                · {{ workpaper.evidence.multiPoolSpreadPct.toFixed(2) }}% spread ({{ workpaper.evidence.comparablePoolsCount }} pools)
               </span>
+              <ng-template #singlePoolSpread>
+                · spread n/a (single qualifying pool)
+              </ng-template>
             </ng-container>
             <ng-template #noVolSpread>—</ng-template>
           </dd>
@@ -299,7 +310,9 @@
                   <div class="sub-mono">{{ shortAddress(p.address) }} ({{ p.targetRole }})</div>
                 </td>
                 <td class="mono">{{ formatUtcReadable(p.poolCreatedAtUtc) }}</td>
-                <td class="mono">{{ p.probedOhlcv ? 'Yes (' + (p.validPriorCandlesCount ?? 0) + ')' : 'Not probed (cap 5)' }}</td>
+                <td class="mono">
+                  {{ p.denominationUnconfirmed ? 'Ignored (meta mismatch)' : p.probeError ? 'Probe failed' : p.probedOhlcv ? 'Yes (' + (p.validPriorCandlesCount ?? 0) + ')' : 'Not probed (cap 5)' }}
+                </td>
                 <td class="mono">{{ p.probedOhlcv ? formatUsdValue(p.preTxWindowVolumeUsd) : '—' }}</td>
                 <td class="mono">{{ p.probedOhlcv ? formatUsdPrice(p.latestValidCloseUsd) : '—' }}</td>
                 <td class="mono">{{ p.probedOhlcv ? formatDurationSeconds(p.candleAgeSeconds) : '—' }}</td>

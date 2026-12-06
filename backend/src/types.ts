@@ -46,6 +46,8 @@ export interface RecipientChoice {
   tokenProgram: 'SPL Token' | 'Token-2022' | 'Unknown';
   hasOutgoingSplDelta: boolean;
   isWrappedSol: boolean;
+  selectable: boolean;
+  ineligibleReason?: string;
 }
 
 export interface ReceiptSummary {
@@ -61,12 +63,15 @@ export interface ReceiptSummary {
   autoSelectedRecipient: boolean;
 }
 
+export type PoolRejectionKind = 'POST_TX' | 'UNKNOWN_CREATION';
+
 export interface PoolCandidateRecord {
   address: string;
   name: string;
   dex: string;
   poolCreatedAtUtc: string | null;
   poolCreatedAtEpoch: number | null;
+  poolCreatedAtMs: number | null;
   currentRank: number;
   baseTokenAddress: string;
   quoteTokenAddress: string;
@@ -74,8 +79,11 @@ export interface PoolCandidateRecord {
   currentReserveUsd: number | null;
   currentVolume24hUsd: number | null;
   currentTokenPriceUsd: number | null;
+  rejectionKind?: PoolRejectionKind;
   rejectionReason?: string;
   probedOhlcv?: boolean;
+  probeError?: boolean;
+  denominationUnconfirmed?: boolean;
   validPriorCandlesCount?: number;
   excludedLookAheadCandlesCount?: number;
   preTxWindowVolumeUsd?: number;
@@ -87,11 +95,14 @@ export interface PoolCandidateRecord {
 export interface PoolDiscoverySummary {
   pagesChecked: number;
   maxPagesLimit: number;
+  discoveryTruncated: boolean;
   totalPoolsChecked: number;
   rejectedPostTxCount: number;
+  rejectedUnknownCreationCount: number;
   rejectedPostTxPools: PoolCandidateRecord[];
   eligiblePreTxPoolsCount: number;
   probedPreTxPoolsCount: number;
+  unprobedEligiblePoolsCount: number;
   eligiblePreTxPools: PoolCandidateRecord[];
 }
 
@@ -110,6 +121,7 @@ export interface CandleRecord {
 
 export type TrapType =
   | 'POST_TX_POOL'
+  | 'UNKNOWN_POOL_CREATION'
   | 'LOOK_AHEAD_CANDLE'
   | 'POST_TX_POOL_AND_LOOK_AHEAD'
   | 'NONE';
@@ -126,6 +138,9 @@ export interface NaiveComparison {
   excludedLookAheadCandles: Array<
     CandleRecord & { poolAddress: string; poolName: string; dex: string }
   >;
+  naiveLookAheadPoolAddress: string | null;
+  naiveLookAheadPoolName: string | null;
+  naiveLookAheadPoolDex: string | null;
   naiveHistoricalPriceUsd: number | null;
   naiveHistoricalValueUsd: number | null;
   naiveCandleStartUtc: string | null;
@@ -133,16 +148,23 @@ export interface NaiveComparison {
   deltaUsdPerToken: number | null;
   deltaTotalValueUsd: number | null;
   deltaPct: number | null;
+  deltaSuppressedReason: string | null;
 }
 
 export type EvidenceFlagCode =
   | 'STALE_CANDLE_OVER_60M'
+  | 'CANDLE_EXCEEDED_24H_CAP'
   | 'LOW_PRE_TX_VOLUME_UNDER_25_USD'
   | 'MULTI_POOL_SPREAD_OVER_10_PCT'
   | 'NO_ELIGIBLE_PRE_TX_POOL'
   | 'NO_PRIOR_COMPLETED_CANDLE'
   | 'LOOK_AHEAD_CANDLE_EXCLUDED'
   | 'POST_TX_POOLS_REJECTED'
+  | 'UNKNOWN_CREATION_POOLS_REJECTED'
+  | 'POOL_DISCOVERY_TRUNCATED'
+  | 'UNPROBED_ELIGIBLE_POOLS'
+  | 'OHLCV_PROBE_PARTIAL_FAILURE'
+  | 'CANDLE_DENOMINATION_UNCONFIRMED'
   | 'TARGET_IS_QUOTE_TOKEN'
   | 'NATIVE_SOL_OUTFLOW_PRESENT'
   | 'TOKEN_2022_PROGRAM';
@@ -171,6 +193,7 @@ export interface ValuationEvidence {
   preTxWindowVolumeUsd: number | null;
   preTxWindowBasis: '60m' | 'prior_candles' | null;
   totalValueUsd: number | null;
+  comparablePoolsCount: number;
   multiPoolSpreadPct: number | null;
   recentPriorCandles: CandleRecord[];
   flags: EvidenceFlag[];

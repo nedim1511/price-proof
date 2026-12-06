@@ -81,9 +81,13 @@ body {
   color: var(--ink);
 }
 
+.print-only-inline {
+  display: none;
+}
+
 @page {
-  size: letter;
-  margin: 0.38in;
+  size: auto;
+  margin: 0.34in;
 }
 
 @media print {
@@ -107,8 +111,16 @@ body {
 
   .print-only-full {
     display: inline !important;
-    font-size: 8.5px;
+    font-size: 8px;
     word-break: break-all;
+  }
+
+  .print-only-inline {
+    display: inline !important;
+    font-size: 8px;
+    font-weight: 700;
+    color: #047857 !important;
+    text-decoration: none;
   }
 
   .page-shell {
@@ -122,137 +134,146 @@ body {
     border: none !important;
     box-shadow: none !important;
     padding: 0 !important;
-    gap: 10px !important;
+    gap: 7px !important;
   }
 
   .wp-header {
-    padding-bottom: 8px !important;
+    padding-bottom: 6px !important;
   }
 
   .wp-title-group h2 {
-    font-size: 15px !important;
+    font-size: 14px !important;
     margin: 2px 0 !important;
   }
 
   .wp-subtitle {
-    font-size: 9.5px !important;
+    font-size: 9px !important;
   }
 
   .kpi-strip {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 8px !important;
+    gap: 6px !important;
   }
 
   .kpi-box {
-    padding: 7px 9px !important;
+    padding: 5px 8px !important;
   }
 
   .kpi-value {
-    font-size: 12px !important;
+    font-size: 11.5px !important;
   }
 
   .kpi-label,
   .kpi-sub {
-    font-size: 8.5px !important;
+    font-size: 8px !important;
   }
 
   .ledger-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 8px !important;
+    gap: 6px !important;
   }
 
   .ledger-card {
-    padding: 8px 10px !important;
+    padding: 6px 8px !important;
   }
 
   .ledger-card h4 {
-    margin-bottom: 6px !important;
-    font-size: 9px !important;
+    margin-bottom: 4px !important;
+    font-size: 8.5px !important;
   }
 
   .ledger-dl {
-    gap: 4px !important;
+    gap: 3px !important;
   }
 
   .ledger-dl > div {
-    font-size: 9px !important;
+    font-size: 8.5px !important;
   }
 
   .trap-card {
-    padding: 10px 12px !important;
+    padding: 8px 10px !important;
     box-shadow: none !important;
   }
 
   .trap-card-header h3 {
-    font-size: 11px !important;
+    font-size: 10.5px !important;
   }
 
   .trap-explanation {
-    margin: 4px 0 8px !important;
-    font-size: 9px !important;
+    margin: 3px 0 6px !important;
+    font-size: 8.5px !important;
   }
 
   .timeline-strip {
-    margin-bottom: 6px !important;
+    margin-bottom: 5px !important;
     gap: 4px !important;
   }
 
   .chart-wrap {
-    padding: 5px 8px 3px !important;
-    margin-bottom: 6px !important;
+    padding: 4px 7px 2px !important;
+    margin-bottom: 5px !important;
   }
 
   .candle-svg {
-    max-height: 98px !important;
+    max-height: 88px !important;
   }
 
   .timeline-node {
-    padding: 5px 8px !important;
+    padding: 4px 7px !important;
   }
 
   .node-tag {
-    font-size: 7.5px !important;
+    font-size: 7px !important;
   }
 
   .node-time {
-    font-size: 8.5px !important;
+    font-size: 8px !important;
   }
 
   .node-sub {
-    font-size: 8px !important;
+    font-size: 7.5px !important;
   }
 
   .comparison-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 8px !important;
+    gap: 6px !important;
   }
 
   .comp-col {
-    padding: 8px 10px !important;
+    padding: 6px 8px !important;
   }
 
   .comp-row {
-    font-size: 9px !important;
+    font-size: 8.5px !important;
   }
 
   .flags-strip {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
     gap: 3px !important;
   }
 
   .flag-item {
-    padding: 4px 8px !important;
-    font-size: 8.5px !important;
+    padding: 3px 6px !important;
+    font-size: 7.5px !important;
+    line-height: 1.25 !important;
+    gap: 4px !important;
+    flex-direction: column !important;
+  }
+
+  .flag-code {
+    font-size: 7px !important;
   }
 
   .wp-footer {
-    padding-top: 8px !important;
-    gap: 3px !important;
+    padding-top: 6px !important;
+    gap: 2px !important;
   }
 
   .cg-link,
   .wp-meta-stamp,
   .cg-endpoints,
   .wp-disclaimer {
-    font-size: 8px !important;
+    font-size: 7.5px !important;
   }
 }

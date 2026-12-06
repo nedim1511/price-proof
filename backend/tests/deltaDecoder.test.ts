@@ -212,6 +212,142 @@ test('rejects multi-asset SPL swap shape as UNSUPPORTED_SHAPE', () => {
   );
 });
 
+test('rejects missing preTokenBalances snapshot as UNSUPPORTED_SHAPE', () => {
+  const tx: RpcParsedTransaction = {
+    slot: 420000000,
+    blockTime: 1780000000,
+    meta: {
+      err: null,
+      postTokenBalances: [
+        {
+          accountIndex: 2,
+          mint: MINT_A,
+          owner: RECIPIENT,
+          programId: SPL_TOKEN_PROGRAM_ID,
+          uiTokenAmount: { amount: '100000000', decimals: 6 },
+        },
+      ],
+    },
+  };
+
+  assert.throws(
+    () => decodeReceiptFromTransaction(tx, SIG, RECIPIENT),
+    (err: unknown) => err instanceof EvaluationError && err.code === 'UNSUPPORTED_SHAPE'
+  );
+});
+
+test('rejects SOL-funded buy, SOL-settled sell, and WSOL self-wrap as UNSUPPORTED_SHAPE', () => {
+  const poolOwner = 'PoolOwner1111111111111111111111111111111111';
+
+  // Buy: recipient loses 2 SOL while pool sends SPL
+  const solBuyTx: RpcParsedTransaction = {
+    slot: 420000001,
+    blockTime: 1780000000,
+    transaction: { message: { accountKeys: [RECIPIENT, poolOwner] } },
+    meta: {
+      err: null,
+      preBalances: [5_000_000_000, 10_000_000_000],
+      postBalances: [2_999_995_000, 12_000_000_000],
+      preTokenBalances: [
+        {
+          accountIndex: 3,
+          mint: MINT_A,
+          owner: poolOwner,
+          programId: SPL_TOKEN_PROGRAM_ID,
+          uiTokenAmount: { amount: '500000000', decimals: 6 },
+        },
+      ],
+      postTokenBalances: [
+        {
+          accountIndex: 3,
+          mint: MINT_A,
+          owner: poolOwner,
+          programId: SPL_TOKEN_PROGRAM_ID,
+          uiTokenAmount: { amount: '100000000', decimals: 6 },
+        },
+        {
+          accountIndex: 4,
+          mint: MINT_A,
+          owner: RECIPIENT,
+          programId: SPL_TOKEN_PROGRAM_ID,
+          uiTokenAmount: { amount: '400000000', decimals: 6 },
+        },
+      ],
+    },
+  };
+  assert.throws(
+    () => decodeReceiptFromTransaction(solBuyTx, SIG),
+    (err: unknown) => err instanceof EvaluationError && err.code === 'UNSUPPORTED_SHAPE'
+  );
+
+  // Sell: user sends 400 tokens to pool and receives 0.004 SOL -> pool PDA must NOT be auto-selected
+  const solSellTx: RpcParsedTransaction = {
+    slot: 420000002,
+    blockTime: 1780000000,
+    transaction: { message: { accountKeys: [SENDER, poolOwner] } },
+    meta: {
+      err: null,
+      preBalances: [1_000_000_000, 10_000_000_000],
+      postBalances: [1_004_000_000, 9_996_000_000],
+      preTokenBalances: [
+        {
+          accountIndex: 3,
+          mint: MINT_A,
+          owner: SENDER,
+          programId: SPL_TOKEN_PROGRAM_ID,
+          uiTokenAmount: { amount: '400000000', decimals: 6 },
+        },
+      ],
+      postTokenBalances: [
+        {
+          accountIndex: 3,
+          mint: MINT_A,
+          owner: SENDER,
+          programId: SPL_TOKEN_PROGRAM_ID,
+          uiTokenAmount: { amount: '0', decimals: 6 },
+        },
+        {
+          accountIndex: 4,
+          mint: MINT_A,
+          owner: poolOwner,
+          programId: SPL_TOKEN_PROGRAM_ID,
+          uiTokenAmount: { amount: '400000000', decimals: 6 },
+        },
+      ],
+    },
+  };
+  assert.throws(
+    () => decodeReceiptFromTransaction(solSellTx, SIG),
+    (err: unknown) => err instanceof EvaluationError && err.code === 'UNSUPPORTED_SHAPE'
+  );
+
+  // Self-wrap: SOL -> WSOL
+  const wsolWrapTx: RpcParsedTransaction = {
+    slot: 420000003,
+    blockTime: 1780000000,
+    transaction: { message: { accountKeys: [RECIPIENT] } },
+    meta: {
+      err: null,
+      preBalances: [2_000_000_000],
+      postBalances: [997_000_000],
+      preTokenBalances: [],
+      postTokenBalances: [
+        {
+          accountIndex: 2,
+          mint: 'So11111111111111111111111111111111111111112',
+          owner: RECIPIENT,
+          programId: SPL_TOKEN_PROGRAM_ID,
+          uiTokenAmount: { amount: '1000000000', decimals: 9 },
+        },
+      ],
+    },
+  };
+  assert.throws(
+    () => decodeReceiptFromTransaction(wsolWrapTx, SIG),
+    (err: unknown) => err instanceof EvaluationError && err.code === 'UNSUPPORTED_SHAPE'
+  );
+});
+
 test('surfaces FAILED_TRANSACTION, UNAVAILABLE_IN_RPC, MISSING_BLOCK_TIME, and SOL-only errors explicitly', () => {
   assert.throws(
     () => decodeReceiptFromTransaction(null, SIG),

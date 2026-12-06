@@ -7,7 +7,9 @@ export function formatUsdPrice(price: number | null | undefined): string {
     return '$' + price.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 4 });
   }
   if (price >= 0.01) {
-    return '$' + price.toFixed(6).replace(/0+$/, '');
+    const fixed = price.toFixed(6);
+    if (Number(fixed) >= 1) return '$1.00';
+    return '$' + fixed.replace(/\.?0+$/, '');
   }
   // Sub-cent tokens: show up to 6 significant digits without scientific notation down to 1e-15
   if (price >= 1e-15) {

@@ -31,13 +31,14 @@ export interface RawOhlcvResponse {
 }
 
 export interface MarketDataClient {
-  getTokenMetadata(mint: string): Promise<TokenMetadata | null>;
-  getTokenPoolsPage(mint: string, page: number): Promise<RawPoolItem[]>;
+  getTokenMetadata(mint: string, signal?: AbortSignal): Promise<TokenMetadata | null>;
+  getTokenPoolsPage(mint: string, page: number, signal?: AbortSignal): Promise<RawPoolItem[]>;
   getPoolMinuteOhlcv(
     poolAddress: string,
     mint: string,
     beforeTimestamp: number,
-    limit?: number
+    limit?: number,
+    signal?: AbortSignal
   ): Promise<RawOhlcvResponse>;
 }
 
@@ -60,11 +61,28 @@ export class CoinGeckoProClient implements MarketDataClient {
     this.apiKey = apiKey;
   }
 
-  private async requestJson<T>(path: string, allow404 = false): Promise<T | null> {
+  private async requestJson<T>(
+    path: string,
+    allow404 = false,
+    outerSignal?: AbortSignal
+  ): Promise<T | null> {
     const url = `${this.baseUrl}${path}`;
     let lastErr: unknown;
 
     for (let attempt = 0; attempt < 2; attempt++) {
+      if (outerSignal?.aborted) {
+        throw new EvaluationError(
+          'UPSTREAM_ERROR',
+          'Market data request timed out before completion.',
+          504
+        );
+      }
+
+      const timeoutSignal = AbortSignal.timeout(15_000);
+      const signal = outerSignal
+        ? AbortSignal.any([outerSignal, timeoutSignal])
+        : timeoutSignal;
+
       try {
         const res = await fetch(url, {
           method: 'GET',
@@ -72,26 +90,36 @@ export class CoinGeckoProClient implements MarketDataClient {
             'x-cg-pro-api-key': this.apiKey,
             accept: 'application/json',
           },
-          signal: AbortSignal.timeout(15_000),
+          signal,
         });
 
         if (allow404 && res.status === 404) {
           return null;
         }
 
-        if ((res.status === 429 || res.status >= 500) && attempt === 0) {
+        if (res.status === 429) {
+          console.warn('[priceproof-backend] CoinGecko upstream returned HTTP 429');
+          throw new EvaluationError(
+            'RATE_LIMITED',
+            'Upstream market data provider is temporarily rate-limiting requests. Please retry shortly.',
+            429
+          );
+        }
+
+        if (res.status >= 500 && attempt === 0 && !outerSignal?.aborted) {
           await new Promise((r) => setTimeout(r, 400));
           continue;
         }
 
         if (!res.ok) {
           const text = await res.text().catch(() => '');
+          console.warn(
+            `[priceproof-backend] CoinGecko HTTP ${res.status}:`,
+            sanitizeSecretError(text, [this.apiKey]).slice(0, 200)
+          );
           throw new EvaluationError(
             'UPSTREAM_ERROR',
-            `CoinGecko API returned HTTP ${res.status}: ${sanitizeSecretError(
-              text.slice(0, 200),
-              [this.apiKey]
-            )}`,
+            `CoinGecko market data API returned HTTP ${res.status}.`,
             502
           );
         }
@@ -102,21 +130,25 @@ export class CoinGeckoProClient implements MarketDataClient {
           throw err;
         }
         lastErr = err;
-        if (attempt === 0) {
+        if (attempt === 0 && !outerSignal?.aborted) {
           await new Promise((r) => setTimeout(r, 400));
           continue;
         }
       }
     }
 
+    console.warn(
+      '[priceproof-backend] CoinGecko transport failure:',
+      sanitizeSecretError(lastErr, [this.apiKey])
+    );
     throw new EvaluationError(
       'UPSTREAM_ERROR',
-      `CoinGecko API request failed: ${sanitizeSecretError(lastErr, [this.apiKey])}`,
+      'CoinGecko market data request timed out or failed to connect.',
       502
     );
   }
 
-  async getTokenMetadata(mint: string): Promise<TokenMetadata | null> {
+  async getTokenMetadata(mint: string, signal?: AbortSignal): Promise<TokenMetadata | null> {
     type ApiTokenResp = {
       data?: {
         attributes?: {
@@ -131,7 +163,8 @@ export class CoinGeckoProClient implements MarketDataClient {
 
     const json = await this.requestJson<ApiTokenResp>(
       `/onchain/networks/solana/tokens/${encodeURIComponent(mint)}`,
-      true
+      true,
+      signal
     );
     const attrs = json?.data?.attributes;
     if (!attrs) return null;
@@ -145,7 +178,11 @@ export class CoinGeckoProClient implements MarketDataClient {
     };
   }
 
-  async getTokenPoolsPage(mint: string, page: number): Promise<RawPoolItem[]> {
+  async getTokenPoolsPage(
+    mint: string,
+    page: number,
+    signal?: AbortSignal
+  ): Promise<RawPoolItem[]> {
     type ApiPoolItem = {
       id?: string;
       attributes?: {
@@ -168,7 +205,8 @@ export class CoinGeckoProClient implements MarketDataClient {
 
     const json = await this.requestJson<ApiPoolsResp>(
       `/onchain/networks/solana/tokens/${encodeURIComponent(mint)}/pools?page=${page}`,
-      true
+      true,
+      signal
     );
 
     const rows = json?.data ?? [];
@@ -198,7 +236,8 @@ export class CoinGeckoProClient implements MarketDataClient {
     poolAddress: string,
     mint: string,
     beforeTimestamp: number,
-    limit = 20
+    limit = 65,
+    signal?: AbortSignal
   ): Promise<RawOhlcvResponse> {
     type ApiOhlcvResp = {
       data?: {
@@ -218,7 +257,7 @@ export class CoinGeckoProClient implements MarketDataClient {
       `&limit=${limit}&currency=usd&token=${encodeURIComponent(mint)}` +
       `&include_empty_intervals=false`;
 
-    const json = await this.requestJson<ApiOhlcvResp>(path, true);
+    const json = await this.requestJson<ApiOhlcvResp>(path, true, signal);
     if (!json) {
       return { baseAddress: null, quoteAddress: null, candles: [] };
     }

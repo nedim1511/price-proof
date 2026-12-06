@@ -39,21 +39,32 @@ export class TrapComparisonCardComponent {
     return t === 'POST_TX_POOL' || t === 'POST_TX_POOL_AND_LOOK_AHEAD';
   }
 
+  get hasUnknownCreationTrap(): boolean {
+    return this.workpaper.naiveComparison.trapType === 'UNKNOWN_POOL_CREATION';
+  }
+
   get hasLookAheadTrap(): boolean {
     const t = this.workpaper.naiveComparison.trapType;
     return t === 'LOOK_AHEAD_CANDLE' || t === 'POST_TX_POOL_AND_LOOK_AHEAD';
   }
 
   get trapHeadline(): string {
+    if (!this.workpaper.naiveComparison.naivePoolName) {
+      return 'No Tracked DEX Pools Discovered';
+    }
     switch (this.workpaper.naiveComparison.trapType) {
       case 'POST_TX_POOL_AND_LOOK_AHEAD':
-        return 'Dual Pricing Trap Avoided: Post-Tx Pool Creation + Look-Ahead Candle Leakage';
+        return 'Dual Timing Trap Avoided: Post-Tx Pool + Containing Candle';
       case 'POST_TX_POOL':
         return 'Post-Transaction Pool Creation Trap Avoided';
+      case 'UNKNOWN_POOL_CREATION':
+        return 'Top Pool Excluded: Missing Creation Timestamp';
       case 'LOOK_AHEAD_CANDLE':
-        return 'Look-Ahead Candle Leakage Avoided';
+        return 'Containing Look-Ahead Candle Excluded';
       default:
-        return 'Pre-Transfer Pool & Completed Candle Verification';
+        return this.workpaper.evidence.status === 'UNRESOLVED'
+          ? 'Pre-Transfer Pool & Candle Check (Unresolved)'
+          : 'Pre-Transfer Pool & Candle Check';
     }
   }
 }

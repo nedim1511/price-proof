@@ -17,6 +17,7 @@ export class EvaluateService {
   private readonly rpc: SolanaRpcClient;
   private readonly marketData: MarketDataClient;
   private readonly cache: TtlCache<EvaluateSuccessResponse>;
+  private readonly inFlight = new Map<string, Promise<EvaluateSuccessResponse>>();
 
   constructor(
     rpc: SolanaRpcClient,
@@ -30,7 +31,8 @@ export class EvaluateService {
 
   async evaluate(
     rawSignature: unknown,
-    rawRecipientWallet?: unknown
+    rawRecipientWallet?: unknown,
+    signal?: AbortSignal
   ): Promise<EvaluateSuccessResponse> {
     const signature = typeof rawSignature === 'string' ? rawSignature.trim() : '';
     if (
@@ -52,7 +54,7 @@ export class EvaluateService {
     if (!isValidSolanaSignature(signature)) {
       throw new EvaluationError(
         'INVALID_INPUT',
-        'Invalid Solana transaction signature format (expected base58 string, 64–96 characters).',
+        'Invalid Solana transaction signature (must be a valid 64-byte base58 signature).',
         400
       );
     }
@@ -60,7 +62,7 @@ export class EvaluateService {
     if (recipientWallet !== undefined && !isValidSolanaAddress(recipientWallet)) {
       throw new EvaluationError(
         'INVALID_INPUT',
-        'Invalid Solana recipient wallet address format (expected base58 public key, 32–44 characters).',
+        'Invalid Solana recipient wallet address (must be a valid 32-byte base58 public key).',
         400
       );
     }
@@ -80,7 +82,35 @@ export class EvaluateService {
       return cachedValue;
     }
 
-    const tx = await this.rpc.getTransaction(signature);
+    // Coalesce concurrent identical cache-miss evaluations to prevent quota stampedes
+    const existingPromise = this.inFlight.get(cacheKey);
+    if (existingPromise) {
+      const sharedResult = await existingPromise;
+      if (sharedResult.kind === 'WORKPAPER') {
+        return {
+          ...sharedResult,
+          meta: { ...sharedResult.meta, cached: true },
+        };
+      }
+      return sharedResult;
+    }
+
+    const runPromise = this.executePipeline(signature, recipientWallet, cacheKey, signal);
+    this.inFlight.set(cacheKey, runPromise);
+    try {
+      return await runPromise;
+    } finally {
+      this.inFlight.delete(cacheKey);
+    }
+  }
+
+  private async executePipeline(
+    signature: string,
+    recipientWallet: string | undefined,
+    cacheKey: string,
+    signal?: AbortSignal
+  ): Promise<EvaluateSuccessResponse> {
+    const tx = await this.rpc.getTransaction(signature, signal);
     const decoded = decodeReceiptFromTransaction(tx, signature, recipientWallet);
 
     if (decoded.kind === 'RECIPIENT_SELECTION_REQUIRED') {
@@ -94,14 +124,18 @@ export class EvaluateService {
       return selectionResponse;
     }
 
-    const engineOut = await runHistoricalValuation(this.marketData, {
-      mint: decoded.receipt.mint,
-      blockTime: decoded.tx.blockTime,
-      blockTimeUtc: decoded.tx.blockTimeUtc,
-      netAmountUi: decoded.receipt.netAmountUi,
-      tokenProgram: decoded.receipt.tokenProgram,
-      nativeSolDeltaLamports: decoded.receipt.nativeSolDeltaLamports,
-    });
+    const engineOut = await runHistoricalValuation(
+      this.marketData,
+      {
+        mint: decoded.receipt.mint,
+        blockTime: decoded.tx.blockTime,
+        blockTimeUtc: decoded.tx.blockTimeUtc,
+        netAmountUi: decoded.receipt.netAmountUi,
+        tokenProgram: decoded.receipt.tokenProgram,
+        nativeSolDeltaLamports: decoded.receipt.nativeSolDeltaLamports,
+      },
+      signal
+    );
 
     const workpaper: ValuationWorkpaper = {
       kind: 'WORKPAPER',

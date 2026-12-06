@@ -100,3 +100,9 @@
   letter-spacing: 0.04em;
   fill: #be123c;
 }
+
+.svg-gap-marker {
+  font-family: var(--font-sans);
+  font-size: 9px;
+  fill: #94a3b8;
+}

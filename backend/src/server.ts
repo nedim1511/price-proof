@@ -4,8 +4,8 @@ import { loadConfig } from './config.js';
 const config = loadConfig();
 const app = createApp({ config });
 
-app.listen(config.port, () => {
+app.listen(config.port, config.host, () => {
   console.log(
-    `[priceproof-backend] listening on http://localhost:${config.port} (CORS origins: ${config.frontendOrigins.join(', ')})`
+    `[priceproof-backend] listening on http://${config.host}:${config.port} (trustProxy=${String(config.trustProxy)}, CORS origins: ${config.frontendOrigins.join(', ')})`
   );
 });
