@@ -1,0 +1,194 @@
+<div class="page-shell">
+  <!-- Top Bar -->
+  <nav class="top-nav no-print">
+    <a routerLink="/" class="brand-lockup">
+      <span class="brand-mark">PP</span>
+      <div>
+        <span class="brand-name">PriceProof</span>
+        <span class="brand-tag">Historical Solana Valuation Evidence</span>
+      </div>
+    </a>
+
+    <div class="nav-right">
+      <span class="nav-pill">Read-Only · Zero Wallet Connect</span>
+      <a
+        href="https://www.coingecko.com/en/api"
+        target="_blank"
+        rel="noopener"
+        class="nav-cg-badge"
+      >
+        Data provided by CoinGecko ↗
+      </a>
+    </div>
+  </nav>
+
+  <!-- Analytics, Data & Media Hero + 3-Case Interactive Switcher -->
+  <header class="hero-section no-print">
+    <div class="hero-copy">
+      <span class="hero-eyebrow">Analytics, Data &amp; Media · Historical Pricing Integrity</span>
+      <h1>Two On-Chain Data Traps Silently Distort Solana Token Valuations.</h1>
+      <p class="hero-lead">
+        Standard lookups query today's #1 pool or accept the minute candle containing a transaction — leaking
+        <strong>post-tx pools</strong> (<code>pool_created_at &gt; blockTime</code>) and
+        <strong>future trades</strong> (<code>candleStart + 60 &gt; blockTime</code>).
+        PriceProof decodes exact <code>preTokenBalances</code>/<code>postTokenBalances</code> deltas and isolates strictly prior completed 1-minute candles into a printable 1-page workpaper.
+      </p>
+    </div>
+
+    <!-- 3 Stable Case Study Tabs -->
+    <div class="case-tabs" role="navigation" aria-label="Curated mainnet case studies">
+      <a
+        *ngFor="let ex of examples()"
+        [routerLink]="['/case', ex.slug]"
+        class="case-tab"
+        [class.active]="activeSlug() === ex.slug"
+      >
+        <div class="case-tab-top">
+          <span class="case-badge">{{ ex.badge }}</span>
+          <span class="status-dot" [ngClass]="'dot-' + ex.expectedStatus.toLowerCase()">
+            {{ ex.expectedStatus }}
+          </span>
+        </div>
+        <div class="case-title">{{ ex.title }}</div>
+        <div class="case-summary">{{ ex.highlightSummary }}</div>
+      </a>
+    </div>
+  </header>
+
+  <!-- Live Transaction Workpaper Generator -->
+  <section class="generator-panel no-print">
+    <div class="generator-head">
+      <div>
+        <h2>Live Transaction Workpaper Generator</h2>
+        <p>Paste any Solana mainnet signature. Recipient wallet is auto-selected if there is a single unambiguous SPL credit.</p>
+      </div>
+    </div>
+
+    <form class="generator-form" (ngSubmit)="onSubmit()">
+      <div class="input-group input-sig">
+        <label for="sigInput">Solana Transaction Signature</label>
+        <input
+          id="sigInput"
+          name="signature"
+          type="text"
+          [(ngModel)]="signatureInput"
+          placeholder="e.g. 3K1VREYWhSpXx6vquSqpbpFEERRaKcWtza1uAY9zVWPVXW6CJazRyUFsJGySSnnzhLVjtjKEvMXXMQXZt8hYr7dj"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+
+      <div class="input-group input-wallet">
+        <label for="walletInput">Recipient Wallet (optional)</label>
+        <input
+          id="walletInput"
+          name="recipientWallet"
+          type="text"
+          [(ngModel)]="walletInput"
+          placeholder="Auto-detected if unambiguous"
+          autocomplete="off"
+          spellcheck="false"
+        />
+      </div>
+
+      <div class="form-actions">
+        <button type="submit" class="btn-primary" [disabled]="loading()">
+          {{ loading() ? 'Evaluating…' : 'Generate Workpaper' }}
+        </button>
+        <button type="button" class="btn-ghost" (click)="clearForm()" [disabled]="loading()">
+          Clear
+        </button>
+      </div>
+    </form>
+
+    <div class="quick-chips">
+      <span class="chips-label">Additional edge-case probes:</span>
+      <button
+        type="button"
+        class="chip-btn"
+        *ngFor="let chip of extraChips"
+        (click)="loadChip(chip)"
+      >
+        <strong>{{ chip.label }}</strong>
+        <span class="chip-tag">{{ chip.tag }}</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- Loading State -->
+  <section class="state-card state-loading no-print" *ngIf="loading()">
+    <div class="spinner"></div>
+    <div>
+      <h3>Evaluating On-Chain Deltas &amp; Pre-Transfer Candles…</h3>
+      <p>
+        Fetching <code>getTransaction</code> from archival RPC, paginating CoinGecko Solana pools, filtering
+        <code>pool_created_at &lt;= blockTime</code>, and probing strictly prior 1-minute OHLCV with explicit <code>token=&lt;mint&gt;</code>.
+      </p>
+    </div>
+  </section>
+
+  <!-- Error Diagnostic State -->
+  <section class="state-card state-error no-print" *ngIf="!loading() && errorState() as err">
+    <div class="err-head">
+      <span class="err-code mono">{{ err.code }}</span>
+      <h3>Unable to Generate Valuation Workpaper</h3>
+    </div>
+    <p>{{ err.message }}</p>
+  </section>
+
+  <!-- Multi-Recipient Selection State -->
+  <section class="state-card state-select no-print" *ngIf="!loading() && selectionPrompt() as sel">
+    <div class="select-head">
+      <span class="eyebrow-pill pill-warn">MULTIPLE SPL CREDITS DETECTED</span>
+      <h3>{{ sel.message }}</h3>
+      <p class="mono sub-line">
+        Block Time: {{ sel.tx.blockTimeUtc }} · Slot {{ sel.tx.slot.toLocaleString('en-US') }}
+      </p>
+    </div>
+
+    <div class="choices-list">
+      <div class="choice-row" *ngFor="let c of sel.recipientChoices">
+        <div class="choice-info">
+          <div class="choice-main mono">
+            {{ c.recipientWallet }}
+          </div>
+          <div class="choice-meta">
+            <span>Net credit: <strong class="mono">{{ formatTokenUi(c.netAmountUi) }}</strong></span>
+            <span>Mint: <code class="mono">{{ shortAddress(c.mint) }}</code></span>
+            <span>{{ c.tokenProgram }}</span>
+            <span class="warn-tag" *ngIf="c.hasOutgoingSplDelta">Also spent SPL token (swap leg)</span>
+          </div>
+        </div>
+        <button
+          type="button"
+          class="btn-primary"
+          (click)="selectRecipientChoice(c.recipientWallet)"
+        >
+          Value This Receipt
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Live Documented Valuation Workpaper (Screen + @media print 1-page PDF) -->
+  <main *ngIf="!loading() && workpaper() as wp">
+    <app-workpaper-view [workpaper]="wp" />
+  </main>
+
+  <!-- Methodology Footer (Screen Only) -->
+  <footer class="method-footer no-print">
+    <div>
+      <strong>Methodology v1.0:</strong>
+      Balances computed strictly from Solana RPC <code>getTransaction</code> <code>preTokenBalances</code>/<code>postTokenBalances</code>
+      <code>BigInt</code> deltas. Market discovery queries CoinGecko Pro Onchain API
+      <code>/onchain/networks/solana/tokens/&#123;mint&#125;/pools</code> (up to 5 pages) and
+      <code>/onchain/networks/solana/pools/&#123;pool&#125;/ohlcv/minute</code> with explicit <code>token=&lt;mint&gt;</code>,
+      empty intervals disabled, <code>pool_created_at &lt;= blockTime</code>, and <code>candleStart + 60 &lt;= blockTime</code>.
+    </div>
+    <div>
+      <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener" class="cg-footer-link">
+        Data provided by CoinGecko ↗
+      </a>
+    </div>
+  </footer>
+</div>

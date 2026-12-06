@@ -1,0 +1,12 @@
+{
+  "/api": {
+    "target": "http://localhost:3102",
+    "secure": false,
+    "changeOrigin": true
+  },
+  "/health": {
+    "target": "http://localhost:3102",
+    "secure": false,
+    "changeOrigin": true
+  }
+}

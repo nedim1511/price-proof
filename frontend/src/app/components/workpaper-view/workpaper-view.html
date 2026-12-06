@@ -1,0 +1,396 @@
+<article class="workpaper-sheet">
+  <!-- Workpaper Header -->
+  <header class="wp-header">
+    <div class="wp-title-group">
+      <div class="wp-brand-line">
+        <span class="wp-doc-label">PRICEPROOF VALUATION WORKPAPER</span>
+        <span class="wp-ver mono">Method v{{ workpaper.meta.methodVersion }}</span>
+        <span class="wp-cache-pill" *ngIf="workpaper.meta.cached">Cached Snapshot</span>
+      </div>
+      <h2>
+        {{ workpaper.receipt.symbol || shortAddress(workpaper.receipt.mint) }}
+        <span class="wp-token-name" *ngIf="workpaper.receipt.name">· {{ workpaper.receipt.name }}</span>
+      </h2>
+      <p class="wp-subtitle">{{ workpaper.evidence.statusReason }}</p>
+    </div>
+
+    <div class="wp-header-actions">
+      <span class="verdict-pill" [ngClass]="'verdict-' + workpaper.evidence.status.toLowerCase()">
+        {{ workpaper.evidence.status }}
+      </span>
+      <div class="wp-btn-row no-print">
+        <button type="button" class="btn-secondary" (click)="copyPermalink()">
+          {{ copied() ? 'Link Copied' : 'Copy Link' }}
+        </button>
+        <button type="button" class="btn-primary" (click)="printWorkpaper()">
+          Print / Save 1-Page PDF
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Primary KPI Summary Strip -->
+  <section class="kpi-strip">
+    <div class="kpi-box">
+      <span class="kpi-label">Net Credited Amount</span>
+      <span class="kpi-value mono">
+        {{ formatTokenUi(workpaper.receipt.netAmountUi) }}
+        <small>{{ workpaper.receipt.symbol || 'SPL' }}</small>
+      </span>
+      <span class="kpi-sub mono">
+        Raw Δ {{ workpaper.receipt.balanceDeltaRaw }} · {{ workpaper.receipt.tokenProgram }}
+      </span>
+    </div>
+
+    <div class="kpi-box">
+      <span class="kpi-label">Pre-Transfer Unit Close (USD)</span>
+      <span class="kpi-value mono" [class.kpi-blank]="workpaper.evidence.closePriceUsd === null">
+        {{ workpaper.evidence.closePriceUsd !== null ? formatUsdPrice(workpaper.evidence.closePriceUsd) : '—' }}
+      </span>
+      <span class="kpi-sub">
+        <ng-container *ngIf="workpaper.evidence.candleCloseUtc; else blankPriceNote">
+          1m candle closed {{ formatDurationSeconds(workpaper.evidence.candleAgeSeconds) }} prior
+        </ng-container>
+        <ng-template #blankPriceNote>Blank — no pre-tx price evidence</ng-template>
+      </span>
+    </div>
+
+    <div class="kpi-box">
+      <span class="kpi-label">Total Receipt Value (USD)</span>
+      <span class="kpi-value mono" [class.kpi-blank]="workpaper.evidence.totalValueUsd === null">
+        {{ workpaper.evidence.totalValueUsd !== null ? formatUsdValue(workpaper.evidence.totalValueUsd) : '—' }}
+      </span>
+      <span class="kpi-sub">
+        <ng-container *ngIf="workpaper.evidence.totalValueUsd !== null; else blankTotalNote">
+          Pre-tx 60m vol {{ formatUsdCompact(workpaper.evidence.preTxWindowVolumeUsd) }}
+        </ng-container>
+        <ng-template #blankTotalNote>Never fabricated as $0</ng-template>
+      </span>
+    </div>
+
+    <div class="kpi-box">
+      <span class="kpi-label">Pool Discovery &amp; Filter</span>
+      <span class="kpi-value mono">
+        {{ workpaper.poolDiscovery.eligiblePreTxPoolsCount }} / {{ workpaper.poolDiscovery.totalPoolsChecked }}
+      </span>
+      <span class="kpi-sub">
+        {{ workpaper.poolDiscovery.rejectedPostTxCount }} post-tx rejected · {{ workpaper.poolDiscovery.pagesChecked }} page(s)
+      </span>
+    </div>
+  </section>
+
+  <!-- On-Chain Receipt & Market Evidence Ledger -->
+  <section class="ledger-grid">
+    <div class="ledger-card">
+      <h4>On-Chain Settlement Evidence</h4>
+      <dl class="ledger-dl">
+        <div>
+          <dt>Transaction Signature</dt>
+          <dd class="mono">
+            <a [href]="workpaper.tx.solscanUrl" target="_blank" rel="noopener" class="ext-link">
+              {{ shortAddress(workpaper.tx.signature, 10, 8) }} ↗
+            </a>
+            <span class="print-only-full mono">{{ workpaper.tx.signature }}</span>
+          </dd>
+        </div>
+        <div>
+          <dt>Block Time (UTC)</dt>
+          <dd class="mono">{{ formatUtcReadable(workpaper.tx.blockTimeUtc) }}</dd>
+        </div>
+        <div>
+          <dt>Slot / Status</dt>
+          <dd class="mono">{{ workpaper.tx.slot.toLocaleString('en-US') }} · {{ workpaper.tx.status }}</dd>
+        </div>
+        <div>
+          <dt>Recipient Wallet</dt>
+          <dd class="mono">
+            <span class="screen-short">{{ shortAddress(workpaper.receipt.recipientWallet, 8, 8) }}</span>
+            <span class="print-only-full">{{ workpaper.receipt.recipientWallet }}</span>
+            <span class="micro-pill" *ngIf="workpaper.receipt.autoSelectedRecipient">Auto-selected</span>
+          </dd>
+        </div>
+        <div>
+          <dt>Token Mint</dt>
+          <dd class="mono">
+            <span class="screen-short">{{ shortAddress(workpaper.receipt.mint, 8, 8) }}</span>
+            <span class="print-only-full">{{ workpaper.receipt.mint }}</span>
+          </dd>
+        </div>
+      </dl>
+    </div>
+
+    <div class="ledger-card">
+      <h4>Selected DEX Candle Evidence</h4>
+      <dl class="ledger-dl">
+        <div>
+          <dt>Selected Pool &amp; DEX</dt>
+          <dd class="mono">
+            <ng-container *ngIf="workpaper.evidence.selectedPool; else noSelPool">
+              {{ workpaper.evidence.dex }} · {{ workpaper.evidence.selectedPoolName }}
+              <span class="print-only-full">({{ workpaper.evidence.selectedPool }})</span>
+            </ng-container>
+            <ng-template #noSelPool>—</ng-template>
+          </dd>
+        </div>
+        <div>
+          <dt>Pool Created (UTC)</dt>
+          <dd class="mono">{{ formatUtcReadable(workpaper.evidence.poolCreatedAtUtc) }}</dd>
+        </div>
+        <div>
+          <dt>1m Candle Window (UTC)</dt>
+          <dd class="mono">
+            <ng-container *ngIf="workpaper.evidence.candleStartUtc; else noCandleWin">
+              {{ formatUtcReadable(workpaper.evidence.candleStartUtc) }} →
+              {{ workpaper.evidence.candleCloseUtc?.slice(11, 19) }} UTC
+            </ng-container>
+            <ng-template #noCandleWin>—</ng-template>
+          </dd>
+        </div>
+        <div>
+          <dt>Candle OHLC (USD)</dt>
+          <dd class="mono">
+            <ng-container *ngIf="workpaper.evidence.openPriceUsd !== null; else noOhlc">
+              O {{ formatUsdPrice(workpaper.evidence.openPriceUsd) }} ·
+              H {{ formatUsdPrice(workpaper.evidence.highPriceUsd) }} ·
+              L {{ formatUsdPrice(workpaper.evidence.lowPriceUsd) }} ·
+              C {{ formatUsdPrice(workpaper.evidence.closePriceUsd) }}
+            </ng-container>
+            <ng-template #noOhlc>—</ng-template>
+          </dd>
+        </div>
+        <div>
+          <dt>Candle Vol / Spread</dt>
+          <dd class="mono">
+            <ng-container *ngIf="workpaper.evidence.candleVolumeUsd !== null; else noVolSpread">
+              {{ formatUsdValue(workpaper.evidence.candleVolumeUsd) }}
+              <span *ngIf="workpaper.evidence.multiPoolSpreadPct !== null">
+                · {{ workpaper.evidence.multiPoolSpreadPct.toFixed(2) }}% cross-pool spread
+              </span>
+            </ng-container>
+            <ng-template #noVolSpread>—</ng-template>
+          </dd>
+        </div>
+      </dl>
+    </div>
+  </section>
+
+  <!-- Side-by-Side Naïve vs Defensible Comparison -->
+  <app-trap-comparison-card [workpaper]="workpaper" />
+
+  <!-- Evidence Flags -->
+  <section class="flags-strip" *ngIf="workpaper.evidence.flags.length > 0">
+    <div
+      class="flag-item"
+      *ngFor="let flag of workpaper.evidence.flags"
+      [ngClass]="'flag-' + flag.severity"
+    >
+      <span class="flag-code mono">{{ flag.code }}</span>
+      <span class="flag-msg">{{ flag.message }}</span>
+    </div>
+  </section>
+
+  <!-- Expandable Pool & Candle Inspection Drawer (Screen Interactive, Compact Summary on Print) -->
+  <section class="inspector-section no-print">
+    <div class="inspector-bar">
+      <div class="inspector-tabs">
+        <button
+          type="button"
+          class="tab-btn"
+          [class.active]="inspectorExpanded() && activeTab() === 'rejected'"
+          (click)="toggleInspector('rejected')"
+        >
+          Rejected Post-Tx Pools ({{ workpaper.poolDiscovery.rejectedPostTxCount }})
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          [class.active]="inspectorExpanded() && activeTab() === 'eligible'"
+          (click)="toggleInspector('eligible')"
+        >
+          Eligible Pre-Tx Pools ({{ workpaper.poolDiscovery.eligiblePreTxPoolsCount }})
+        </button>
+        <button
+          type="button"
+          class="tab-btn"
+          [class.active]="inspectorExpanded() && activeTab() === 'candles'"
+          (click)="toggleInspector('candles')"
+        >
+          1m Candles ({{ workpaper.evidence.recentPriorCandles.length }} prior
+          <ng-container *ngIf="workpaper.naiveComparison.excludedLookAheadCandles.length > 0">
+            + {{ workpaper.naiveComparison.excludedLookAheadCandles.length }} excluded
+          </ng-container>)
+        </button>
+      </div>
+      <button type="button" class="btn-ghost" (click)="toggleInspector()">
+        {{ inspectorExpanded() ? 'Hide Details ▲' : 'Inspect Pools & Candles ▼' }}
+      </button>
+    </div>
+
+    <div class="inspector-body" *ngIf="inspectorExpanded()">
+      <!-- Tab 1: Rejected Post-Tx Pools -->
+      <div *ngIf="activeTab() === 'rejected'">
+        <p class="empty-msg" *ngIf="workpaper.poolDiscovery.rejectedPostTxPools.length === 0">
+          No candidate pools were created after the transaction timestamp.
+        </p>
+        <div class="table-wrap" *ngIf="workpaper.poolDiscovery.rejectedPostTxPools.length > 0">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Pool &amp; DEX</th>
+                <th>Created (UTC)</th>
+                <th>Today Reserve</th>
+                <th>Today 24h Vol</th>
+                <th>Rejection Reason</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let p of workpaper.poolDiscovery.rejectedPostTxPools.slice(0, 25)">
+                <td class="mono">#{{ p.currentRank }}</td>
+                <td>
+                  <span class="mono">{{ p.dex }} · {{ p.name }}</span>
+                  <div class="sub-mono">{{ shortAddress(p.address) }}</div>
+                </td>
+                <td class="mono">{{ formatUtcReadable(p.poolCreatedAtUtc) }}</td>
+                <td class="mono">{{ formatUsdCompact(p.currentReserveUsd) }}</td>
+                <td class="mono">{{ formatUsdCompact(p.currentVolume24hUsd) }}</td>
+                <td>{{ p.rejectionReason }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="table-note" *ngIf="workpaper.poolDiscovery.rejectedPostTxPools.length > 25">
+            Showing first 25 of {{ workpaper.poolDiscovery.rejectedPostTxPools.length }} rejected post-tx pools.
+          </p>
+        </div>
+      </div>
+
+      <!-- Tab 2: Eligible Pre-Tx Pools -->
+      <div *ngIf="activeTab() === 'eligible'">
+        <p class="empty-msg" *ngIf="workpaper.poolDiscovery.eligiblePreTxPools.length === 0">
+          Zero pools among the {{ workpaper.poolDiscovery.totalPoolsChecked }} checked pools existed on or before {{ formatUtcReadable(workpaper.tx.blockTimeUtc) }}.
+        </p>
+        <div class="table-wrap" *ngIf="workpaper.poolDiscovery.eligiblePreTxPools.length > 0">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Rank</th>
+                <th>Pool &amp; DEX</th>
+                <th>Created (UTC)</th>
+                <th>OHLCV Probed</th>
+                <th>Pre-Tx Window Vol</th>
+                <th>Prior Candle Close</th>
+                <th>Age at Tx</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr
+                *ngFor="let p of workpaper.poolDiscovery.eligiblePreTxPools.slice(0, 25)"
+                [class.selected-row]="p.address === workpaper.evidence.selectedPool"
+              >
+                <td class="mono">#{{ p.currentRank }}</td>
+                <td>
+                  <span class="mono">{{ p.dex }} · {{ p.name }}</span>
+                  <span class="micro-pill" *ngIf="p.address === workpaper.evidence.selectedPool">SELECTED</span>
+                  <div class="sub-mono">{{ shortAddress(p.address) }} ({{ p.targetRole }})</div>
+                </td>
+                <td class="mono">{{ formatUtcReadable(p.poolCreatedAtUtc) }}</td>
+                <td class="mono">{{ p.probedOhlcv ? 'Yes (' + (p.validPriorCandlesCount ?? 0) + ')' : 'Not probed (cap 5)' }}</td>
+                <td class="mono">{{ p.probedOhlcv ? formatUsdValue(p.preTxWindowVolumeUsd) : '—' }}</td>
+                <td class="mono">{{ p.probedOhlcv ? formatUsdPrice(p.latestValidCloseUsd) : '—' }}</td>
+                <td class="mono">{{ p.probedOhlcv ? formatDurationSeconds(p.candleAgeSeconds) : '—' }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- Tab 3: 1m Candles -->
+      <div *ngIf="activeTab() === 'candles'">
+        <div class="table-wrap" *ngIf="workpaper.naiveComparison.excludedLookAheadCandles.length > 0">
+          <h5 class="sub-table-title text-danger">Excluded Look-Ahead Containing Candles (candleStart + 60 &gt; blockTime)</h5>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Status</th>
+                <th>Pool</th>
+                <th>Candle Start (UTC)</th>
+                <th>Candle Close (UTC)</th>
+                <th>Close (USD)</th>
+                <th>Volume (USD)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let c of workpaper.naiveComparison.excludedLookAheadCandles" class="excluded-row">
+                <td><span class="micro-pill pill-excluded">EXCLUDED</span></td>
+                <td class="mono">{{ c.dex }} · {{ c.poolName }}</td>
+                <td class="mono">{{ formatUtcReadable(c.candleStartUtc) }}</td>
+                <td class="mono">{{ formatUtcReadable(c.candleCloseUtc) }}</td>
+                <td class="mono">{{ formatUsdPrice(c.closeUsd) }}</td>
+                <td class="mono">{{ formatUsdValue(c.volumeUsd) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="table-wrap" *ngIf="workpaper.evidence.recentPriorCandles.length > 0">
+          <h5 class="sub-table-title">Strictly Completed Prior 1-Minute Candles (Selected Pool)</h5>
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th>Window (UTC)</th>
+                <th>Open</th>
+                <th>High</th>
+                <th>Low</th>
+                <th>Close (USD)</th>
+                <th>Volume (USD)</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr *ngFor="let c of workpaper.evidence.recentPriorCandles; let i = index" [class.selected-row]="i === 0">
+                <td class="mono">
+                  {{ formatUtcReadable(c.candleStartUtc) }}
+                  <span class="micro-pill" *ngIf="i === 0">USED</span>
+                </td>
+                <td class="mono">{{ formatUsdPrice(c.openUsd) }}</td>
+                <td class="mono">{{ formatUsdPrice(c.highUsd) }}</td>
+                <td class="mono">{{ formatUsdPrice(c.lowUsd) }}</td>
+                <td class="mono">{{ formatUsdPrice(c.closeUsd) }}</td>
+                <td class="mono">{{ formatUsdValue(c.volumeUsd) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <p
+          class="empty-msg"
+          *ngIf="workpaper.evidence.recentPriorCandles.length === 0 && workpaper.naiveComparison.excludedLookAheadCandles.length === 0"
+        >
+          No completed pre-transfer 1-minute candles were available in checked pools.
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Printable & Web Workpaper Footer with Mandatory Linked CoinGecko Attribution -->
+  <footer class="wp-footer">
+    <div class="wp-footer-top">
+      <div class="cg-attribution">
+        <a
+          [href]="workpaper.meta.attributionUrl"
+          target="_blank"
+          rel="noopener"
+          class="cg-link"
+        >
+          {{ workpaper.meta.attribution }} ↗
+        </a>
+        <span class="cg-endpoints mono">
+          (Solana Onchain API: /tokens/&#123;mint&#125;/pools &amp; /pools/&#123;pool&#125;/ohlcv/minute?token=mint)
+        </span>
+      </div>
+      <div class="wp-meta-stamp mono">
+        Retrieved {{ formatUtcReadable(workpaper.meta.retrievedAtUtc) }} · Method v{{ workpaper.meta.methodVersion }}
+      </div>
+    </div>
+    <p class="wp-disclaimer">{{ workpaper.meta.disclaimer }}</p>
+  </footer>
+</article>
