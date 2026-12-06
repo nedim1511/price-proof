@@ -1,0 +1,143 @@
+# PriceProof
+
+**Documented, reproducible historical Solana token receipt valuations — free from post-transaction pool creation traps and look-ahead candle leakage.**
+
+Built for the **CoinGecko × Superteam "Long Tail" Hackathon** (**Analytics, Data & Media** track).
+
+> **Data Attribution:** Market data and historical 1-minute OHLCV candles are powered by CoinGecko — [Data provided by CoinGecko](https://www.coingecko.com/en/api).
+
+---
+
+## Why PriceProof Exists
+
+Historical pricing lookups on long-tail Solana DEX tokens routinely produce misleading valuations due to two real on-chain data traps verified against live mainnet data:
+
+1. **Post-Transaction Pool Creation Trap (`pool_created_at > blockTime`):** Today's #1 ranked pool on `/tokens/{mint}/pools` frequently did not exist when an older transaction settled. Querying only the top current pool either returns empty OHLCV history or causes tools to fall back to distorted post-tx/current spot prices.
+2. **Look-Ahead Candle Leakage (`candleStart + 60 > blockTime`):** Passing `before_timestamp=txBlockTime` to 1-minute OHLCV endpoints can return the **containing** minute candle whose `[candleStart, candleStart + 60)` window includes trades that occurred *after* `blockTime`.
+
+PriceProof solves both in a read-only, zero-wallet-connect analytical web app that outputs a side-by-side **Naïve vs. Defensible** comparison and a clean **`@media print` 1-page valuation workpaper** with honest statuses (`OBSERVED`, `THIN_MARKET`, `UNRESOLVED` — leaving price and USD value blank rather than fabricating `$0`).
+
+---
+
+## Architecture & Stack
+
+```text
+priceproof/
+├── backend/    # Node.js + TypeScript + Express (port 3102, stateless + 5-min TTL cache + rate limit)
+├── frontend/   # Standalone Angular 20 app (port 4302 dev proxy + @media print 1-page workpaper CSS)
+├── deploy/     # PM2 ecosystem.config.cjs + Nginx HTTPS reverse-proxy template
+└── .env.example
+```
+
+All API credentials (`SOLANA_RPC_URL` and `COINGECKO_API_KEY`) stay strictly server-side on the Express backend.
+
+---
+
+## Solana RPC & CoinGecko Onchain API Usage
+
+### 1. Solana Archival RPC (`getTransaction`)
+- Calls JSON-RPC `getTransaction(signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0 })` (with automatic fallback to `maxSupportedTransactionVersion: 1` when `-32015` indicates a v1 transaction).
+- Computes exact net credited token quantities for `(recipientWallet, mint)` using **`BigInt` deltas across `meta.preTokenBalances` and `meta.postTokenBalances`** — accurately capturing inner instructions and Token-2022 withheld transfer fees without floating-point drift.
+- Explicitly distinguishes:
+  - `FAILED_TRANSACTION` (`meta.err !== null`)
+  - `UNAVAILABLE_IN_RPC` (`result === null`)
+  - `MISSING_BLOCK_TIME` (`blockTime === null`)
+  - `UNSUPPORTED_SHAPE` (native SOL-only transfers, multi-leg SPL swaps where the wallet both spent and received SPL tokens, unparseable/confidential Token-2022 balances)
+  - `RECIPIENT_SELECTION_REQUIRED` (multi-recipient distributions when `recipientWallet` is omitted)
+
+### 2. CoinGecko Pro Onchain API (`https://pro-api.coingecko.com/api/v3`)
+Authenticated server-side via `x-cg-pro-api-key`:
+1. `GET /onchain/networks/solana/tokens/{mint}` — token symbol, name, decimals metadata.
+2. `GET /onchain/networks/solana/tokens/{mint}/pools?page={1..5}` — paginated pool discovery (bounded to 5 pages / 100 pools). Rejects every pool with `pool_created_at > txBlockTime` (preserving rejected higher-ranked pools for workpaper documentation).
+3. `GET /onchain/networks/solana/pools/{pool_address}/ohlcv/minute?aggregate=1&before_timestamp={blockTime}&limit=20&currency=usd&token={mint}&include_empty_intervals=false` — probes up to the top 5 eligible pre-tx pools:
+   - Always passes **explicit `token={mint}`** (essential whenever the target mint is the quote token in the pool, verified against `meta.base.address`).
+   - Leaves empty-interval filling **disabled** (`include_empty_intervals=false`) so thin pools never synthesize fake flat candles.
+   - Enforces strict **`candleStart + 60 <= blockTime`** filtering, isolating any containing look-ahead candle for the side-by-side comparison.
+   - Ranks eligible pre-tx pools by **observed pre-transfer candle volume and freshness**, not today's reserve/liquidity.
+
+### 3. Honest Classification Rules
+- **`OBSERVED`**: Eligible pre-tx pool found, completed prior 1m candle closed `<= 60` minutes before `blockTime`, `>= $25 USD` pre-tx window volume, and `<= 10%` cross-pool spread.
+- **`THIN_MARKET`**: Prior completed 1m candle exists, but candle age `> 60` minutes, pre-tx volume `< $25 USD`, or eligible pools diverge `> 10%`.
+- **`UNRESOLVED`**: Zero eligible pre-tx pools existed at `blockTime` among checked pools, or zero completed pre-tx trades existed. **Price and USD value remain blank (`null` / `—`), never `$0`.**
+
+---
+
+## Verified Mainnet Results (Real On-Chain Benchmark)
+
+We evaluated **11 live Solana mainnet transactions** end-to-end against archival Helius RPC + CoinGecko Pro API:
+
+| # | Mainnet Case | Verdict / Error | Key Verified Behavior |
+|---|--------------|-----------------|-----------------------|
+| 1 | **GIGA Apr 25** (`3K1VREY...`) | `OBSERVED` (`$0.0018362`, `$207.43`) | **48 post-tx pools rejected** (incl. #1 Raydium pool created May 1, 2026); resolved via Meteora `GIGA/USDC` (`$644.97` pre-tx vol) |
+| 2 | **GIGA #2 Apr 25** (`5ReK8a4...`) | `OBSERVED` (`$0.0018360`, `$56.50`) | Auto-selected recipient, 48 post-tx pools rejected |
+| 3 | **JIMMY Pump.fun** (`4m7qUEw...`) | `OBSERVED` (`$0.0001841`, `$54.09`) | **Token-2022** delta; excluded containing look-ahead candle (`-5.30%` naïve distortion) on PumpSwap `JIMMY/SOL` |
+| 4 | **JIMMY Clean** (`5sVoDp8...`) | `OBSERVED` (`$0.0001834`, `$0.03`) | Auto-selected Token-2022 recipient, candle closed 20s prior |
+| 5 | **ACT Apr 25** (`4D1HwCi...`) | `OBSERVED` (`$0.014072`, `$2,494.34`) | **70 post-tx pools rejected** across 100 checked; resolved on Raydium `ACT/SOL` |
+| 6 | **BOME Apr 25** (`3aVqUHY...`) | `THIN_MARKET` (`$0.0005217`, `$4.49`) | **82 post-tx pools rejected**; flagged `LOW_PRE_TX_VOLUME_UNDER_25_USD` instead of overclaiming confidence |
+| 7 | **OKKZ Pre-Pool** (`5Lzs8Zm...`) | `UNRESOLVED` (blank price/value) | Token received prior to `OKKZ/USDT` pool creation; 1 post-tx pool rejected, 0 pre-tx pools, price left blank |
+| 8 | **Multi-Recipient** (`4tkkhk4...`) | `RECIPIENT_SELECTION_REQUIRED` → `OBSERVED` | Prompted 2 choices when wallet omitted; resolved USDC quote-side `SOL/USDC` (`TARGET_IS_QUOTE_TOKEN`, `$1.0023`) |
+| 9 | **Jupiter Swap** (`2A6bbRL...`) | `UNSUPPORTED_SHAPE` (HTTP 422) | Rejected Token→Token swap where wallet had both outgoing and incoming SPL deltas |
+| 10 | **Failed Tx** (`5RbfUqq...`) | `FAILED_TRANSACTION` (HTTP 422) | Explicitly surfaced `meta.err !== null` |
+| 11 | **SOL-Only Transfer** (`3rRf6kN...`) | `UNSUPPORTED_SHAPE` (HTTP 422) | Explicitly flagged absence of SPL/Token-2022 deltas |
+
+---
+
+## Local Development
+
+### Prerequisites
+- Node.js `>= 22` (tested on Node `v24.22.1`)
+- An archival Solana RPC URL (e.g., Helius mainnet) and a CoinGecko Pro API key (`COINGECKO_API_KEY`)
+
+### Setup
+
+1. Copy `.env.example` into `backend/.env` and fill in your credentials:
+   ```bash
+   cp .env.example backend/.env
+   ```
+   Required variables in `backend/.env`:
+   ```env
+   PORT=3102
+   API_BASE_URL=http://localhost:3102
+   FRONTEND_ORIGIN=http://localhost:4302
+   SOLANA_RPC_URL=https://mainnet.helius-rpc.com/?api-key=YOUR_HELIUS_KEY
+   COINGECKO_API_KEY=YOUR_COINGECKO_PRO_API_KEY
+   ```
+
+2. Install and run backend (`http://localhost:3102`):
+   ```bash
+   cd backend
+   npm install
+   npm test
+   npm run dev
+   ```
+
+3. Install and run Angular frontend (`http://localhost:4302`, proxies `/api` and `/health` to `http://localhost:3102`):
+   ```bash
+   cd frontend
+   npm install
+   npm start
+   ```
+
+4. Open `http://localhost:4302` (or direct case routes `/case/pool-creation-trap`, `/case/long-tail-dex`, `/case/unresolved-receipt`).
+
+---
+
+## Production Deploy (PM2 + Nginx HTTPS)
+
+1. Build both backend and frontend:
+   ```bash
+   cd backend && npm ci && npm run build
+   cd ../frontend && npm ci && npm run build
+   ```
+2. Configure `backend/.env` with production `FRONTEND_ORIGIN=https://your-domain.com`.
+3. Start the backend with PM2 using `deploy/ecosystem.config.cjs`:
+   ```bash
+   pm2 start deploy/ecosystem.config.cjs
+   ```
+4. Serve `frontend/dist/priceproof-frontend/browser` behind Nginx using `deploy/nginx-priceproof.conf.example`.
+
+---
+
+## Disclaimer
+
+PriceProof provides informational historical market evidence only. It is not tax, accounting, or legal advice.
