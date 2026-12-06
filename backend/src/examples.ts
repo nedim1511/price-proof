@@ -13,7 +13,7 @@ export const CURATED_EXAMPLES: CuratedExampleCase[] = [
       '3K1VREYWhSpXx6vquSqpbpFEERRaKcWtza1uAY9zVWPVXW6CJazRyUFsJGySSnnzhLVjtjKEvMXXMQXZt8hYr7dj',
     recipientWallet: '4QXXp184iMKjL1ZTLrGtjMFvR2n2YhpUS1WypmzGaYB3',
     highlightSummary:
-      '48 post-tx pools rejected · Meteora GIGA/USDC prior 1m close $0.0018362 ($207.43) vs post-tx #1 pool spot $0.001173',
+      '48 post-tx pools rejected · Meteora GIGA/USDC prior 1m close $0.0018362 ($207.43) · #1 Raydium pool opened May 1',
   },
   {
     slug: 'long-tail-dex',
