@@ -1,0 +1,17 @@
+# Dependencies
+node_modules/
+
+# Environment & secrets (NEVER commit live keys)
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+
+# Build & runtime outputs
+dist/
+build/
+.angular/
+*.log
+.DS_Store
