@@ -1,0 +1,64 @@
+<div class="cases-page reveal-enter">
+  <header class="page-head">
+    <div>
+      <div class="page-crumb">Workspace / Case Studies</div>
+      <h1>Mainnet Case Studies</h1>
+      <p class="page-sub">
+        Verified Solana mainnet receipts illustrating pool-creation traps, look-ahead candle leakage, and honest abstention.
+      </p>
+    </div>
+  </header>
+
+  <!-- Section 1: 3 Curated Benchmarks -->
+  <section class="cases-grid" aria-label="Curated mainnet benchmarks">
+    <a
+      *ngFor="let ex of examples()"
+      [routerLink]="['/app/cases', ex.slug]"
+      class="case-card surface-card"
+    >
+      <div class="case-top">
+        <span class="case-tag">{{ ex.badge }}</span>
+        <span class="status-pill" [ngClass]="'status-' + ex.expectedStatus.toLowerCase()">
+          {{ ex.expectedStatus === 'OBSERVED' ? 'Observed' : ex.expectedStatus === 'THIN_MARKET' ? 'Thin Market' : 'Unresolved' }}
+        </span>
+      </div>
+
+      <h2>{{ ex.title }}</h2>
+      <p class="case-desc">{{ ex.subtitle }}</p>
+
+      <div class="case-foot">
+        <span class="case-cta">Open workpaper →</span>
+      </div>
+    </a>
+  </section>
+
+  <!-- Section 2: Edge-Case Probes Table -->
+  <section class="surface-card probes-card" aria-label="Edge-case probes">
+    <div class="card-head">
+      <div>
+        <h2>Edge-Case Probes</h2>
+        <p>Additional mainnet transactions covering Token-2022 transfer fees, archival pagination, thin markets, and multi-recipient splits.</p>
+      </div>
+    </div>
+
+    <div class="probes-list">
+      <div class="probe-row" *ngFor="let probe of probes">
+        <div class="probe-info">
+          <div class="probe-title-row">
+            <span class="probe-name">{{ probe.label }}</span>
+            <span class="probe-cat">{{ probe.category }}</span>
+          </div>
+          <p class="probe-desc">{{ probe.description }}</p>
+        </div>
+
+        <a
+          [routerLink]="['/app/evaluate']"
+          [queryParams]="probe.recipientWallet ? { sig: probe.signature, wallet: probe.recipientWallet } : { sig: probe.signature }"
+          class="btn-secondary btn-sm"
+        >
+          Evaluate →
+        </a>
+      </div>
+    </div>
+  </section>
+</div>

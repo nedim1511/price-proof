@@ -1,0 +1,73 @@
+<div class="method-page reveal-enter">
+  <header class="page-head">
+    <div>
+      <div class="page-crumb">Workspace / Methodology</div>
+      <h1>Methodology v1.0</h1>
+      <p class="page-sub">
+        Deterministic rules used to compute settled on-chain receipt quantities and strictly pre-transfer USD valuations.
+      </p>
+    </div>
+  </header>
+
+  <div class="method-grid">
+    <section class="surface-card method-card">
+      <div class="step-num">01</div>
+      <h2>Settled On-Chain Balance Deltas</h2>
+      <p>
+        Transfer amounts are never inferred from raw instruction arguments—which can overstate receipts on Token-2022 transfer-fee mints. Instead, PriceProofs fetches the confirmed transaction via archival Solana RPC <span class="code-inline">getTransaction</span> and computes exact <span class="code-inline">BigInt</span> deltas between <span class="code-inline">preTokenBalances</span> and <span class="code-inline">postTokenBalances</span> for the recipient owner.
+      </p>
+    </section>
+
+    <section class="surface-card method-card">
+      <div class="step-num">02</div>
+      <h2>Pre-Transfer Pool Filtering</h2>
+      <p>
+        Market discovery paginates CoinGecko Pro Onchain API <span class="code-inline">/onchain/networks/solana/tokens/&#123;mint&#125;/pools</span> (up to 5 pages). Every candidate pool whose creation timestamp is missing or post-dates the transaction (<span class="code-inline">pool_created_at &gt; blockTime</span>) is explicitly rejected and logged in the audit trail.
+      </p>
+    </section>
+
+    <section class="surface-card method-card">
+      <div class="step-num">03</div>
+      <h2>Strictly Completed 1-Minute Candles</h2>
+      <p>
+        Eligible pre-transfer pools are queried via <span class="code-inline">/pools/&#123;pool&#125;/ohlcv/minute</span> with explicit <span class="code-inline">token=&lt;mint&gt;</span> and empty intervals disabled. Any minute candle crossing <span class="code-inline">blockTime</span> (<span class="code-inline">candleStart + 60 &gt; blockTime</span>) is excluded to eliminate look-ahead leakage.
+      </p>
+    </section>
+
+    <section class="surface-card method-card">
+      <div class="step-num">04</div>
+      <h2>Status Classification &amp; Abstention</h2>
+      <ul class="status-list">
+        <li>
+          <span class="status-pill status-observed">Observed</span>
+          <span>Eligible pre-tx pool with a strictly completed prior 1m candle and healthy pre-transfer volume.</span>
+        </li>
+        <li>
+          <span class="status-pill status-thin_market">Thin Market</span>
+          <span>Valid pre-tx candle exists, but pre-transfer liquidity or candle recency falls below standard depth thresholds.</span>
+        </li>
+        <li>
+          <span class="status-pill status-unresolved">Unresolved</span>
+          <span>Zero qualifying pre-tx pools or completed candles exist within 24 hours. Unit price and USD value remain intentionally blank—never fabricated as $0.</span>
+        </li>
+      </ul>
+    </section>
+  </div>
+
+  <footer class="surface-card attribution-card">
+    <div>
+      <h3>Market Data Attribution</h3>
+      <p>
+        Historical Solana DEX pool metadata and 1-minute OHLCV candles are sourced from the CoinGecko Pro Onchain API. Workpapers are informational valuation evidence and not tax or accounting advice.
+      </p>
+    </div>
+    <a
+      href="https://www.coingecko.com/en/api"
+      target="_blank"
+      rel="noopener"
+      class="btn-secondary btn-sm"
+    >
+      Data provided by CoinGecko ↗
+    </a>
+  </footer>
+</div>

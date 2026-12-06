@@ -1,0 +1,164 @@
+<!-- Focused State 1: Clean Single-Task Evaluator Input -->
+<section class="eval-idle reveal-enter" *ngIf="!hasActiveResult">
+  <div class="eval-idle-header">
+    <div class="page-crumb">Workspace / Evaluate</div>
+    <h1>Evaluate a Solana Transaction</h1>
+    <p>
+      Paste any mainnet signature to compute exact settled token deltas and isolate strictly pre-transfer 1-minute market evidence.
+    </p>
+  </div>
+
+  <form class="surface-card eval-form-card" (ngSubmit)="onSubmit()">
+    <div class="form-field">
+      <label for="sigInput">Transaction Signature</label>
+      <input
+        id="sigInput"
+        name="signature"
+        type="text"
+        class="field-input mono-input"
+        [(ngModel)]="signatureInput"
+        placeholder="Paste a Solana mainnet transaction signature…"
+        autocomplete="off"
+        spellcheck="false"
+      />
+      <span class="field-error" *ngIf="formError">{{ formError }}</span>
+    </div>
+
+    <div class="form-field">
+      <div class="label-row">
+        <label for="walletInput">Recipient Wallet</label>
+        <span class="label-opt">Optional</span>
+      </div>
+      <input
+        id="walletInput"
+        name="recipientWallet"
+        type="text"
+        class="field-input mono-input"
+        [(ngModel)]="walletInput"
+        placeholder="Auto-detected when there is a single unambiguous SPL credit"
+        autocomplete="off"
+        spellcheck="false"
+      />
+    </div>
+
+    <div class="form-footer">
+      <button type="submit" class="btn-primary btn-lg">Generate Workpaper</button>
+      <a routerLink="/app/cases" class="btn-ghost">Browse Case Studies</a>
+    </div>
+  </form>
+
+  <!-- Quiet Quick-Try Links -->
+  <div class="quick-try-strip">
+    <span class="qt-label">Try a verified mainnet case:</span>
+    <div class="qt-links">
+      <a
+        *ngFor="let ex of examples()"
+        [routerLink]="['/app/cases', ex.slug]"
+        class="qt-pill"
+      >
+        {{ ex.badge }}
+      </a>
+    </div>
+  </div>
+</section>
+
+<!-- Focused State 2: Clean Light Loading Skeleton -->
+<section
+  class="skeleton-shell reveal-enter"
+  *ngIf="loading()"
+  aria-busy="true"
+  aria-live="polite"
+>
+  <div class="skel-head">
+    <div class="skel-line skel-sm"></div>
+    <div class="skel-line skel-title"></div>
+    <p class="skel-caption">
+      Fetching settled balances from Solana RPC, filtering post-tx pools, and isolating strictly prior 1-minute candles…
+    </p>
+  </div>
+
+  <div class="skel-kpis" aria-hidden="true">
+    <div class="surface-card skel-kpi" *ngFor="let i of [1, 2, 3, 4]">
+      <div class="skel-line skel-xs"></div>
+      <div class="skel-line skel-lg"></div>
+      <div class="skel-line skel-md"></div>
+    </div>
+  </div>
+
+  <div class="skel-grid" aria-hidden="true">
+    <div class="surface-card skel-card" *ngFor="let c of [1, 2]">
+      <div class="skel-line skel-sm"></div>
+      <div class="skel-row" *ngFor="let r of [1, 2, 3, 4]">
+        <div class="skel-line skel-l"></div>
+        <div class="skel-line skel-r"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Focused State 3: Error Diagnostic -->
+<section
+  class="surface-card state-card state-error reveal-enter"
+  *ngIf="!loading() && errorState() as err"
+  role="alert"
+>
+  <div class="state-badge badge-danger">{{ err.code }}</div>
+  <h2>Unable to generate workpaper</h2>
+  <p>{{ err.message }}</p>
+  <div class="state-actions">
+    <button type="button" class="btn-primary" (click)="retryCurrent()">Retry</button>
+    <button type="button" class="btn-secondary" (click)="startNewEvaluation()">
+      Evaluate Another Signature
+    </button>
+  </div>
+</section>
+
+<!-- Focused State 4: Multi-Recipient Disambiguation -->
+<section
+  class="surface-card state-card state-select reveal-enter"
+  *ngIf="!loading() && selectionPrompt() as sel"
+>
+  <div class="state-head">
+    <div>
+      <div class="page-crumb">Evaluate / Select Recipient</div>
+      <h2>Multiple SPL credits detected</h2>
+      <p>{{ sel.message }}</p>
+      <p class="sub-meta num">
+        Block Time: {{ sel.tx.blockTimeUtc }} · Slot {{ sel.tx.slot.toLocaleString('en-US') }}
+      </p>
+    </div>
+    <button type="button" class="btn-secondary btn-sm" (click)="startNewEvaluation()">
+      Back
+    </button>
+  </div>
+
+  <div class="choices-list">
+    <div class="choice-row" *ngFor="let c of sel.recipientChoices">
+      <div class="choice-info">
+        <div class="choice-wallet mono">{{ c.recipientWallet }}</div>
+        <div class="choice-meta">
+          <span>Net credit: <strong class="num">{{ formatTokenUi(c.netAmountUi) }}</strong></span>
+          <span>Mint: <span class="mono">{{ shortAddress(c.mint) }}</span></span>
+          <span>{{ c.tokenProgram }}</span>
+          <span class="warn-note" *ngIf="c.ineligibleReason">{{ c.ineligibleReason }}</span>
+        </div>
+      </div>
+
+      <button
+        type="button"
+        class="btn-primary btn-sm"
+        [disabled]="!c.selectable"
+        (click)="selectRecipientChoice(sel.tx.signature, c.recipientWallet)"
+      >
+        {{ c.selectable ? 'Value Receipt' : 'Unsupported' }}
+      </button>
+    </div>
+  </div>
+</section>
+
+<!-- Focused State 5: Tabbed Workpaper View -->
+<app-workpaper-view
+  *ngIf="!loading() && workpaper() as wp"
+  [workpaper]="wp"
+  [breadcrumb]="activeCase() ? 'Case Studies / ' + activeCase()!.badge : 'Evaluate / Workpaper'"
+/>

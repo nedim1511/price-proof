@@ -1,5 +1,5 @@
 import { CommonModule } from '@angular/common';
-import { Component, Input, signal } from '@angular/core';
+import { Component, Input, OnChanges, signal } from '@angular/core';
 import { ValuationWorkpaper } from '../../models/workpaper.models';
 import {
   formatDurationSeconds,
@@ -12,6 +12,8 @@ import {
 } from '../../utils/formatters';
 import { TrapComparisonCardComponent } from '../trap-comparison-card/trap-comparison-card';
 
+export type WorkpaperSection = 'summary' | 'trap' | 'data';
+
 @Component({
   selector: 'app-workpaper-view',
   standalone: true,
@@ -19,11 +21,12 @@ import { TrapComparisonCardComponent } from '../trap-comparison-card/trap-compar
   templateUrl: './workpaper-view.html',
   styleUrl: './workpaper-view.css',
 })
-export class WorkpaperViewComponent {
+export class WorkpaperViewComponent implements OnChanges {
   @Input({ required: true }) workpaper!: ValuationWorkpaper;
+  @Input() breadcrumb = 'Evaluate / Workpaper';
 
-  readonly activeTab = signal<'rejected' | 'eligible' | 'candles'>('rejected');
-  readonly inspectorExpanded = signal<boolean>(false);
+  readonly activeSection = signal<WorkpaperSection>('summary');
+  readonly activeDataTab = signal<'rejected' | 'eligible' | 'candles'>('rejected');
   readonly copied = signal<boolean>(false);
 
   protected readonly formatUsdPrice = formatUsdPrice;
@@ -34,12 +37,41 @@ export class WorkpaperViewComponent {
   protected readonly formatUtcReadable = formatUtcReadable;
   protected readonly shortAddress = shortAddress;
 
+  ngOnChanges(): void {
+    // Reset to clean Summary screen when switching transactions/cases
+    this.activeSection.set('summary');
+    if (this.workpaper?.poolDiscovery.rejectedPostTxCount === 0 && this.workpaper.poolDiscovery.eligiblePreTxPoolsCount > 0) {
+      this.activeDataTab.set('eligible');
+    } else {
+      this.activeDataTab.set('rejected');
+    }
+  }
+
+  get statusLabel(): string {
+    switch (this.workpaper.evidence.status) {
+      case 'OBSERVED':
+        return 'Observed';
+      case 'THIN_MARKET':
+        return 'Thin Market';
+      default:
+        return 'Unresolved';
+    }
+  }
+
+  setSection(section: WorkpaperSection): void {
+    this.activeSection.set(section);
+  }
+
+  setDataTab(tab: 'rejected' | 'eligible' | 'candles'): void {
+    this.activeDataTab.set(tab);
+  }
+
   printWorkpaper(): void {
     window.print();
   }
 
   async copyPermalink(): Promise<void> {
-    const url = new URL(window.location.origin + '/');
+    const url = new URL(window.location.origin + '/app/evaluate');
     url.searchParams.set('sig', this.workpaper.tx.signature);
     url.searchParams.set('wallet', this.workpaper.receipt.recipientWallet);
     try {
@@ -49,18 +81,5 @@ export class WorkpaperViewComponent {
     } catch {
       // Clipboard may be unavailable in restricted contexts
     }
-  }
-
-  toggleInspector(tab?: 'rejected' | 'eligible' | 'candles'): void {
-    if (tab) {
-      if (this.inspectorExpanded() && this.activeTab() === tab) {
-        this.inspectorExpanded.set(false);
-      } else {
-        this.activeTab.set(tab);
-        this.inspectorExpanded.set(true);
-      }
-      return;
-    }
-    this.inspectorExpanded.update((v) => !v);
   }
 }

@@ -1,0 +1,257 @@
+<div class="landing-page">
+  <!-- Clean Top Navigation -->
+  <header class="lp-header">
+    <div class="lp-header-inner">
+      <a routerLink="/" class="lp-brand">
+        <span class="lp-brand-mark" aria-hidden="true">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18" />
+            <path d="m7 14 4-4 4 4 5-6" />
+          </svg>
+        </span>
+        <span class="lp-brand-name">PriceProofs</span>
+      </a>
+
+      <nav class="lp-nav" aria-label="Primary">
+        <a href="#how-it-works">How it works</a>
+        <a href="#cases">Case Studies</a>
+        <a routerLink="/app/methodology">Methodology</a>
+      </nav>
+
+      <div class="lp-header-actions">
+        <a routerLink="/app" class="btn-primary">
+          Open App
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14" />
+            <path d="m12 5 7 7-7 7" />
+          </svg>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- Hero Section -->
+    <section class="lp-hero">
+      <div class="lp-hero-inner">
+        <span class="lp-eyebrow">Historical Solana Valuation Evidence</span>
+        <h1>Audit-ready Solana valuations, verified before the block.</h1>
+        <p class="lp-lead">
+          PriceProofs computes exact settled token deltas and isolates strictly pre-transfer 1-minute DEX candles—producing a reproducible 1-page workpaper for any mainnet transaction.
+        </p>
+
+        <div class="lp-cta-row">
+          <a routerLink="/app" class="btn-primary btn-lg">
+            Open App
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M5 12h14" />
+              <path d="m12 5 7 7-7 7" />
+            </svg>
+          </a>
+          <a routerLink="/app/cases" class="btn-secondary btn-lg">Explore Case Studies</a>
+        </div>
+
+        <p class="lp-trust">
+          Read-only · Zero wallet connection · Data provided by
+          <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">CoinGecko ↗</a>
+        </p>
+      </div>
+
+      <!-- Crisp Product Preview Frame -->
+      <div class="lp-preview-wrap">
+        <div class="lp-preview-frame surface-card">
+          <div class="preview-chrome">
+            <div class="preview-dots" aria-hidden="true">
+              <span></span><span></span><span></span>
+            </div>
+            <div class="preview-url">priceproofs.com/app/cases/pool-creation-trap</div>
+            <span class="status-pill status-observed">Observed</span>
+          </div>
+
+          <div class="preview-body">
+            <div class="preview-sidebar" aria-hidden="true">
+              <div class="ps-item">Evaluate</div>
+              <div class="ps-item is-active">Case Studies</div>
+              <div class="ps-item">Methodology</div>
+              <div class="ps-divider"></div>
+              <div class="ps-label">Mainnet Cases</div>
+              <div class="ps-sub is-active">GIGA · Pool Trap</div>
+              <div class="ps-sub">JIMMY · Look-Ahead</div>
+              <div class="ps-sub">OKKZ · Unresolved</div>
+            </div>
+
+            <div class="preview-canvas">
+              <div class="pc-head">
+                <div>
+                  <div class="pc-crumb">Case Studies / GIGA Apr 25</div>
+                  <div class="pc-title">GIGA · Pre-Transfer Workpaper</div>
+                </div>
+                <div class="pc-tabs" aria-hidden="true">
+                  <span class="is-active">Summary</span>
+                  <span>Trap Analysis</span>
+                  <span>Pools &amp; Candles</span>
+                </div>
+              </div>
+
+              <div class="pc-metrics">
+                <div class="pc-metric">
+                  <span class="pc-k">Pre-Transfer Unit Close</span>
+                  <span class="pc-v num">$0.0018362</span>
+                  <span class="pc-s">Meteora GIGA/USDC · 1m prior</span>
+                </div>
+                <div class="pc-metric">
+                  <span class="pc-k">Post-Tx Pools Rejected</span>
+                  <span class="pc-v num">Filtered</span>
+                  <span class="pc-s">Raydium #1 pool excluded</span>
+                </div>
+                <div class="pc-metric">
+                  <span class="pc-k">Look-Ahead Leakage</span>
+                  <span class="pc-v num">0 seconds</span>
+                  <span class="pc-s">Strictly completed candle</span>
+                </div>
+              </div>
+
+              <div class="pc-compare">
+                <div class="pc-col pc-col-naive">
+                  <span class="pc-col-tag tag-danger">Naïve API Lookup</span>
+                  <p>Queries today's #1 Raydium pool — created <strong>after</strong> this transfer occurred. Returns zero pre-tx candles or wrong current spot price.</p>
+                </div>
+                <div class="pc-col pc-col-clean">
+                  <span class="pc-col-tag tag-success">PriceProofs Method v1.0</span>
+                  <p>Rejects post-tx pools by creation timestamp and selects the strictly prior completed Meteora GIGA/USDC 1m close.</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Why Standard Lookups Fail -->
+    <section id="how-it-works" class="lp-section">
+      <div class="lp-section-inner">
+        <div class="lp-section-head">
+          <h2>Built to eliminate hindsight bias</h2>
+          <p>
+            Standard price lookups silently distort historical Solana valuations. PriceProofs enforces three deterministic rules on every receipt.
+          </p>
+        </div>
+
+        <div class="lp-pillars">
+          <article class="pillar-card surface-card">
+            <div class="pillar-icon icon-blue" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <polygon points="22 3 2 3 10 12.46 10 19 14 21 14 12.46 22 3" />
+              </svg>
+            </div>
+            <h3>Post-Tx Pool Filtering</h3>
+            <p>
+              Today's highest-ranked DEX pool frequently launched months after the transaction. PriceProofs paginates pools and rejects every pool created after the block timestamp.
+            </p>
+          </article>
+
+          <article class="pillar-card surface-card">
+            <div class="pillar-icon icon-blue" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10" />
+                <polyline points="12 6 12 12 16 14" />
+              </svg>
+            </div>
+            <h3>Strict Pre-Transfer Candles</h3>
+            <p>
+              Using the 1-minute candle containing a transaction leaks post-transfer price impact. PriceProofs only accepts 1-minute OHLCV candles that closed before the transfer.
+            </p>
+          </article>
+
+          <article class="pillar-card surface-card">
+            <div class="pillar-icon icon-blue" aria-hidden="true">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                <path d="m9 12 2 2 4-4" />
+              </svg>
+            </div>
+            <h3>Honest Abstention</h3>
+            <p>
+              When zero eligible pre-transfer pools or candles exist, PriceProofs marks the workpaper unresolved and leaves price blank—never fabricating a misleading $0 valuation.
+            </p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- Verified Mainnet Cases -->
+    <section id="cases" class="lp-section lp-section-alt">
+      <div class="lp-section-inner">
+        <div class="lp-section-head">
+          <h2>Verified mainnet case studies</h2>
+          <p>
+            Inspect live Solana receipts demonstrating each timing trap and how PriceProofs documents the audit trail.
+          </p>
+        </div>
+
+        <div class="lp-cases-grid">
+          <a
+            *ngFor="let ex of examples"
+            [routerLink]="['/app/cases', ex.slug]"
+            class="case-card surface-card"
+          >
+            <div class="case-card-top">
+              <span class="case-category">{{ ex.badge }}</span>
+              <span
+                class="status-pill"
+                [ngClass]="'status-' + ex.expectedStatus.toLowerCase()"
+              >
+                {{ ex.expectedStatus === 'OBSERVED' ? 'Observed' : 'Unresolved' }}
+              </span>
+            </div>
+            <h3>{{ ex.title }}</h3>
+            <p>{{ ex.subtitle }}</p>
+            <span class="case-link">
+              Inspect workpaper
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="m12 5 7 7-7 7" />
+              </svg>
+            </span>
+          </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Bottom CTA -->
+    <section class="lp-cta-section">
+      <div class="lp-cta-box surface-card">
+        <div>
+          <h2>Generate your first 1-page valuation workpaper</h2>
+          <p>Paste any Solana mainnet transaction signature—no account or wallet connection required.</p>
+        </div>
+        <a routerLink="/app" class="btn-primary btn-lg">
+          Launch PriceProofs
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 12h14" />
+            <path d="m12 5 7 7-7 7" />
+          </svg>
+        </a>
+      </div>
+    </section>
+  </main>
+
+  <!-- Minimal Footer -->
+  <footer class="lp-footer">
+    <div class="lp-footer-inner">
+      <div class="lp-footer-brand">
+        <span class="lp-footer-name">PriceProofs</span>
+        <span class="lp-footer-sep">·</span>
+        <span>Methodology v1.0</span>
+      </div>
+      <div class="lp-footer-links">
+        <a routerLink="/app">App</a>
+        <a routerLink="/app/cases">Case Studies</a>
+        <a routerLink="/app/methodology">Methodology</a>
+        <a href="https://www.coingecko.com/en/api" target="_blank" rel="noopener">
+          Data provided by CoinGecko ↗
+        </a>
+      </div>
+    </div>
+  </footer>
+</div>

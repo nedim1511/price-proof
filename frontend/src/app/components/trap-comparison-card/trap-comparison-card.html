@@ -1,94 +1,97 @@
 <section class="trap-section" [class.has-trap]="hasTrap">
-  <header class="trap-header">
-    <div class="trap-title-block">
-      <span
-        class="trap-eyebrow"
-        [class.eyebrow-warn]="hasTrap || workpaper.evidence.status === 'UNRESOLVED'"
-        [class.eyebrow-clean]="!hasTrap && workpaper.evidence.status !== 'UNRESOLVED'"
-      >
-        {{ hasTrap ? 'Naïve vs. Pre-Transfer Insight' : 'Temporal Integrity Check' }}
-      </span>
-      <h3>{{ trapHeadline }}</h3>
+  <!-- Verdict Banner Card -->
+  <div class="surface-card trap-banner">
+    <div class="trap-banner-top">
+      <div class="trap-title-block">
+        <span
+          class="trap-eyebrow"
+          [class.eyebrow-warn]="hasTrap || workpaper.evidence.status === 'UNRESOLVED'"
+          [class.eyebrow-clean]="!hasTrap && workpaper.evidence.status !== 'UNRESOLVED'"
+        >
+          {{ hasTrap ? 'Naïve vs. Pre-Transfer Insight' : 'Temporal Integrity Check' }}
+        </span>
+        <h2>{{ trapHeadline }}</h2>
+      </div>
+
+      <div class="trap-delta" *ngIf="workpaper.naiveComparison.deltaPct !== null">
+        <span class="delta-label">Containing vs. prior gap</span>
+        <span class="delta-value num">{{ formatSignedPct(workpaper.naiveComparison.deltaPct) }}</span>
+      </div>
     </div>
 
-    <div class="trap-delta" *ngIf="workpaper.naiveComparison.deltaPct !== null">
-      <span class="delta-label">Containing vs. prior gap</span>
-      <span class="delta-value num">{{ formatSignedPct(workpaper.naiveComparison.deltaPct) }}</span>
-    </div>
-  </header>
+    <p class="trap-explanation" *ngIf="workpaper.naiveComparison.failureReason">
+      {{ workpaper.naiveComparison.failureReason }}
+    </p>
+    <p
+      class="trap-explanation"
+      *ngIf="!workpaper.naiveComparison.failureReason && !workpaper.naiveComparison.naivePoolName"
+    >
+      No CoinGecko-tracked DEX pools were returned for this token mint; price and USD value remain blank.
+    </p>
+    <p
+      class="trap-explanation"
+      *ngIf="!workpaper.naiveComparison.failureReason && workpaper.naiveComparison.naivePoolName && workpaper.evidence.status === 'UNRESOLVED'"
+    >
+      Today's #1 pool existed before the transaction timestamp, but sampled eligible pools returned no completed 1m candle within 24 hours prior to blockTime.
+    </p>
+    <p
+      class="trap-explanation"
+      *ngIf="!workpaper.naiveComparison.failureReason && workpaper.naiveComparison.naivePoolName && workpaper.evidence.status !== 'UNRESOLVED'"
+    >
+      Today's #1 pool existed before the transaction timestamp and no containing minute candle crossed blockTime in the selected pool.
+    </p>
 
-  <p class="trap-explanation" *ngIf="workpaper.naiveComparison.failureReason">
-    {{ workpaper.naiveComparison.failureReason }}
-  </p>
-  <p
-    class="trap-explanation"
-    *ngIf="!workpaper.naiveComparison.failureReason && !workpaper.naiveComparison.naivePoolName"
-  >
-    No CoinGecko-tracked DEX pools were returned for this token mint; price and USD value remain blank.
-  </p>
-  <p
-    class="trap-explanation"
-    *ngIf="!workpaper.naiveComparison.failureReason && workpaper.naiveComparison.naivePoolName && workpaper.evidence.status === 'UNRESOLVED'"
-  >
-    Today's #1 pool existed before the transaction timestamp, but sampled eligible pools returned no completed 1m candle within 24 hours prior to blockTime.
-  </p>
-  <p
-    class="trap-explanation"
-    *ngIf="!workpaper.naiveComparison.failureReason && workpaper.naiveComparison.naivePoolName && workpaper.evidence.status !== 'UNRESOLVED'"
-  >
-    Today's #1 pool existed before the transaction timestamp and no containing minute candle crossed blockTime in the selected pool.
-  </p>
-
-  <!-- Visual Temporal Sequence (Flat Rail — Zero Nested Boxes) -->
-  <ol class="timeline-rail" aria-label="Temporal validation sequence">
-    <li class="timeline-step step-defensible" *ngIf="workpaper.evidence.candleCloseUtc; else noPriorNode">
-      <span class="step-tag">1. Strictly Prior Candle</span>
-      <span class="step-time num">{{ formatUtcReadable(workpaper.evidence.candleStartUtc) }}</span>
-      <span class="step-sub">Closed {{ formatDurationSeconds(workpaper.evidence.candleAgeSeconds) }} before tx</span>
-    </li>
-    <ng-template #noPriorNode>
-      <li class="timeline-step step-missing">
-        <span class="step-tag">1. Pre-Tx Market</span>
-        <span class="step-time num">No completed pre-tx candle</span>
-        <span class="step-sub">0 usable prior candles within 24h</span>
+    <!-- Temporal Sequence Rail -->
+    <ol class="timeline-rail" aria-label="Temporal validation sequence">
+      <li class="timeline-step step-defensible" *ngIf="workpaper.evidence.candleCloseUtc; else noPriorNode">
+        <span class="step-tag">1. Strictly Prior Candle</span>
+        <span class="step-time num">{{ formatUtcReadable(workpaper.evidence.candleStartUtc) }}</span>
+        <span class="step-sub">Closed {{ formatDurationSeconds(workpaper.evidence.candleAgeSeconds) }} before tx</span>
       </li>
-    </ng-template>
+      <ng-template #noPriorNode>
+        <li class="timeline-step step-missing">
+          <span class="step-tag">1. Pre-Tx Market</span>
+          <span class="step-time">No completed pre-tx candle</span>
+          <span class="step-sub">0 usable prior candles within 24h</span>
+        </li>
+      </ng-template>
 
-    <li class="timeline-step step-tx">
-      <span class="step-tag">2. On-Chain Receipt</span>
-      <span class="step-time num">{{ formatUtcReadable(workpaper.tx.blockTimeUtc) }}</span>
-      <span class="step-sub num">Slot {{ workpaper.tx.slot.toLocaleString('en-US') }}</span>
-    </li>
+      <li class="timeline-step step-tx">
+        <span class="step-tag">2. On-Chain Receipt</span>
+        <span class="step-time num">{{ formatUtcReadable(workpaper.tx.blockTimeUtc) }}</span>
+        <span class="step-sub num">Slot {{ workpaper.tx.slot.toLocaleString('en-US') }}</span>
+      </li>
 
-    <li class="timeline-step step-trap" *ngIf="hasLookAheadTrap">
-      <span class="step-tag">3. Excluded Containing 1m</span>
-      <span class="step-time num">{{ formatUtcReadable(workpaper.naiveComparison.naiveCandleCloseUtc) }}</span>
-      <span class="step-sub">Crosses blockTime (may include at/after-tx trades)</span>
-    </li>
+      <li class="timeline-step step-trap" *ngIf="hasLookAheadTrap">
+        <span class="step-tag">3. Excluded Containing 1m</span>
+        <span class="step-time num">{{ formatUtcReadable(workpaper.naiveComparison.naiveCandleCloseUtc) }}</span>
+        <span class="step-sub">Crosses blockTime (may include post-tx trades)</span>
+      </li>
 
-    <li class="timeline-step step-trap" *ngIf="hasPostTxPoolTrap">
-      <span class="step-tag">{{ hasLookAheadTrap ? '4.' : '3.' }} Rejected #1 Pool</span>
-      <span class="step-time num">{{ formatUtcReadable(workpaper.naiveComparison.naivePoolCreatedAtUtc) }}</span>
-      <span class="step-sub">{{ workpaper.naiveComparison.naivePoolDex }} · {{ workpaper.naiveComparison.naivePoolName }}</span>
-    </li>
+      <li class="timeline-step step-trap" *ngIf="hasPostTxPoolTrap">
+        <span class="step-tag">{{ hasLookAheadTrap ? '4.' : '3.' }} Rejected #1 Pool</span>
+        <span class="step-time num">{{ formatUtcReadable(workpaper.naiveComparison.naivePoolCreatedAtUtc) }}</span>
+        <span class="step-sub">{{ workpaper.naiveComparison.naivePoolDex }} · {{ workpaper.naiveComparison.naivePoolName }}</span>
+      </li>
 
-    <li class="timeline-step step-trap" *ngIf="hasUnknownCreationTrap">
-      <span class="step-tag">3. Excluded #1 Pool</span>
-      <span class="step-time num">Creation time missing</span>
-      <span class="step-sub">{{ workpaper.naiveComparison.naivePoolDex }} · {{ workpaper.naiveComparison.naivePoolName }}</span>
-    </li>
-  </ol>
+      <li class="timeline-step step-trap" *ngIf="hasUnknownCreationTrap">
+        <span class="step-tag">3. Excluded #1 Pool</span>
+        <span class="step-time">Creation time missing</span>
+        <span class="step-sub">{{ workpaper.naiveComparison.naivePoolDex }} · {{ workpaper.naiveComparison.naivePoolName }}</span>
+      </li>
+    </ol>
+  </div>
 
-  <!-- Visual Ordered 1-Minute OHLCV Candle Window vs. Transaction Boundary -->
+  <!-- Clean Light-Mode Candlestick Chart -->
   <app-candle-timeline-chart [workpaper]="workpaper" />
 
-  <!-- Side-by-Side Flat Comparison Ledgers -->
+  <!-- Side-by-Side Comparison Cards -->
   <div class="comparison-grid">
     <!-- Left: Naïve Lookup -->
-    <div class="comp-col comp-naive">
-      <div class="comp-col-head">
+    <div class="surface-card comp-card comp-naive">
+      <div class="comp-head">
         <span class="comp-heading heading-naive">Naïve API Lookup</span>
-        <span class="comp-pool num" *ngIf="workpaper.naiveComparison.naivePoolName">
+        <span class="comp-pool" *ngIf="workpaper.naiveComparison.naivePoolName">
           Top #1 · {{ workpaper.naiveComparison.naivePoolDex }} {{ workpaper.naiveComparison.naivePoolName }}
         </span>
       </div>
@@ -96,9 +99,9 @@
       <dl class="comp-dl">
         <div class="comp-row">
           <dt>Today's #1 Ranked Pool</dt>
-          <dd class="num">
+          <dd>
             {{ workpaper.naiveComparison.naivePoolName || 'None returned' }}
-            <span class="sub-tag" *ngIf="workpaper.naiveComparison.naivePoolAddress">
+            <span class="sub-tag mono" *ngIf="workpaper.naiveComparison.naivePoolAddress">
               {{ shortAddress(workpaper.naiveComparison.naivePoolAddress) }}
             </span>
           </dd>
@@ -169,17 +172,17 @@
       </dl>
     </div>
 
-    <!-- Right: Pre-Transfer PriceProofs -->
+    <!-- Right: PriceProofs Pre-Transfer -->
     <div
-      class="comp-col comp-defensible"
+      class="surface-card comp-card comp-defensible"
       [class.comp-thin]="workpaper.evidence.status === 'THIN_MARKET'"
       [class.comp-unresolved]="workpaper.evidence.status === 'UNRESOLVED'"
     >
-      <div class="comp-col-head">
+      <div class="comp-head">
         <span class="comp-heading" [ngClass]="'heading-' + workpaper.evidence.status.toLowerCase()">
           PriceProofs · {{ workpaper.evidence.status }}
         </span>
-        <span class="comp-pool num" *ngIf="workpaper.evidence.selectedPoolName">
+        <span class="comp-pool" *ngIf="workpaper.evidence.selectedPoolName">
           {{ workpaper.evidence.dex }} · {{ workpaper.evidence.selectedPoolName }}
         </span>
       </div>
@@ -197,10 +200,10 @@
 
         <div class="comp-row">
           <dt>Selected Pre-Tx Pool</dt>
-          <dd class="num">
+          <dd>
             <ng-container *ngIf="workpaper.evidence.selectedPool; else noPool">
               {{ workpaper.evidence.dex }} · {{ workpaper.evidence.selectedPoolName }}
-              <span class="sub-tag">Created {{ formatUtcReadable(workpaper.evidence.poolCreatedAtUtc) }}</span>
+              <span class="sub-tag num">Created {{ formatUtcReadable(workpaper.evidence.poolCreatedAtUtc) }}</span>
             </ng-container>
             <ng-template #noPool>
               {{ workpaper.poolDiscovery.eligiblePreTxPoolsCount > 0 ? 'Eligible pre-tx pool(s) had no usable candle' : 'No eligible pre-tx pool confirmed' }}

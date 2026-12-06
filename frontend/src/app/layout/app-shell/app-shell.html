@@ -1,0 +1,175 @@
+<div class="app-shell">
+  <!-- Mobile Drawer Backdrop -->
+  <div
+    class="sidebar-backdrop no-print"
+    *ngIf="sidebarOpen()"
+    (click)="closeSidebar()"
+    aria-hidden="true"
+  ></div>
+
+  <!-- Left Sidebar Navigation (CRM+ Inspired Light Rail) -->
+  <aside
+    class="app-sidebar no-print"
+    [class.is-open]="sidebarOpen()"
+    aria-label="Workspace navigation"
+  >
+    <div class="sidebar-brand-row">
+      <a routerLink="/" class="sidebar-brand" (click)="closeSidebar()">
+        <span class="brand-mark" aria-hidden="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M3 3v18h18" />
+            <path d="m7 14 4-4 4 4 5-6" />
+          </svg>
+        </span>
+        <span class="brand-name">PriceProofs</span>
+      </a>
+    </div>
+
+    <nav class="sidebar-nav">
+      <div class="nav-group">
+        <a
+          routerLink="/app/evaluate"
+          routerLinkActive="is-active"
+          [routerLinkActiveOptions]="{ exact: false }"
+          class="nav-item"
+          (click)="closeSidebar()"
+        >
+          <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <span>Evaluate</span>
+        </a>
+
+        <a
+          routerLink="/app/cases"
+          routerLinkActive="is-active"
+          [routerLinkActiveOptions]="{ exact: true }"
+          class="nav-item"
+          (click)="closeSidebar()"
+        >
+          <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+            <polyline points="14 2 14 8 20 8" />
+            <line x1="16" y1="13" x2="8" y2="13" />
+            <line x1="16" y1="17" x2="8" y2="17" />
+          </svg>
+          <span>Case Studies</span>
+        </a>
+
+        <a
+          routerLink="/app/methodology"
+          routerLinkActive="is-active"
+          class="nav-item"
+          (click)="closeSidebar()"
+        >
+          <svg class="nav-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20" />
+          </svg>
+          <span>Methodology</span>
+        </a>
+      </div>
+
+      <div class="nav-divider"></div>
+
+      <div class="nav-group">
+        <div class="nav-section-label">Mainnet Benchmarks</div>
+        <a
+          routerLink="/app/cases/pool-creation-trap"
+          routerLinkActive="is-active"
+          class="nav-sub-item"
+          (click)="closeSidebar()"
+        >
+          <span class="sub-dot dot-success" aria-hidden="true"></span>
+          <span>GIGA · Pool Trap</span>
+        </a>
+        <a
+          routerLink="/app/cases/long-tail-dex"
+          routerLinkActive="is-active"
+          class="nav-sub-item"
+          (click)="closeSidebar()"
+        >
+          <span class="sub-dot dot-success" aria-hidden="true"></span>
+          <span>JIMMY · Look-Ahead</span>
+        </a>
+        <a
+          routerLink="/app/cases/unresolved-receipt"
+          routerLinkActive="is-active"
+          class="nav-sub-item"
+          (click)="closeSidebar()"
+        >
+          <span class="sub-dot dot-neutral" aria-hidden="true"></span>
+          <span>OKKZ · Unresolved</span>
+        </a>
+      </div>
+    </nav>
+
+    <div class="sidebar-footer">
+      <div class="sidebar-meta-pill">
+        <span class="meta-dot" aria-hidden="true"></span>
+        Read-Only · Zero Wallet
+      </div>
+      <a
+        href="https://www.coingecko.com/en/api"
+        target="_blank"
+        rel="noopener"
+        class="sidebar-cg-link"
+      >
+        Data provided by CoinGecko ↗
+      </a>
+    </div>
+  </aside>
+
+  <!-- Right Main Column -->
+  <div class="app-main">
+    <!-- Top Workspace Bar -->
+    <header class="app-topbar no-print">
+      <div class="topbar-left">
+        <button
+          type="button"
+          class="mobile-menu-btn"
+          (click)="toggleSidebar()"
+          aria-label="Toggle navigation menu"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
+
+        <form class="topbar-search" (ngSubmit)="onQuickSearch()">
+          <svg class="search-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <path d="m21 21-4.3-4.3" />
+          </svg>
+          <input
+            type="text"
+            name="quickSig"
+            [(ngModel)]="quickSig"
+            placeholder="Paste Solana transaction signature and press Enter…"
+            autocomplete="off"
+            spellcheck="false"
+            aria-label="Quick evaluate transaction signature"
+          />
+        </form>
+      </div>
+
+      <div class="topbar-right">
+        <a routerLink="/" class="btn-ghost btn-sm topbar-home-link">Home</a>
+        <a routerLink="/app/evaluate" class="btn-primary btn-sm">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="12" y1="5" x2="12" y2="19" />
+            <line x1="5" y1="12" x2="19" y2="12" />
+          </svg>
+          New Valuation
+        </a>
+      </div>
+    </header>
+
+    <!-- Single-Focus Route Canvas -->
+    <main class="app-content">
+      <router-outlet />
+    </main>
+  </div>
+</div>
