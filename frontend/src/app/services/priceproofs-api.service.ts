@@ -7,7 +7,7 @@ import {
 } from '../models/workpaper.models';
 
 @Injectable({ providedIn: 'root' })
-export class PriceproofApiService {
+export class PriceproofsApiService {
   private readonly http = inject(HttpClient);
   private readonly apiBase = '';
 

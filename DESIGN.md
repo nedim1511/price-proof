@@ -1,6 +1,6 @@
-# PriceProof Design System
+# PriceProofs Design System
 
-This document defines the visual language, design tokens, and interaction rules for the PriceProof web application. The visual direction is **restrained dark neumorphism**: calm, tactile, and quantitative—built to foreground historical valuation evidence rather than UI chrome.
+This document defines the visual language, design tokens, and interaction rules for the PriceProofs web application. The visual direction is **restrained dark neumorphism**: calm, tactile, and quantitative—built to foreground historical valuation evidence rather than UI chrome.
 
 ---
 

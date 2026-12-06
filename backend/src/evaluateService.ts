@@ -11,7 +11,7 @@ import { isValidSolanaAddress, isValidSolanaSignature } from './validation.js';
 import { runHistoricalValuation } from './valuationEngine.js';
 
 const DISCLAIMER =
-  'Informational historical market evidence only. Not tax, accounting, or legal advice. Unresolved rows intentionally omit price and USD value rather than substituting $0.';
+  'PriceProofs provides informational historical market evidence only. Not tax, accounting, or legal advice. Unresolved rows intentionally omit price and USD value rather than substituting $0.';
 
 export class EvaluateService {
   private readonly rpc: SolanaRpcClient;

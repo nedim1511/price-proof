@@ -98,7 +98,7 @@ export class CoinGeckoProClient implements MarketDataClient {
         }
 
         if (res.status === 429) {
-          console.warn('[priceproof-backend] CoinGecko upstream returned HTTP 429');
+          console.warn('[priceproofs-backend] CoinGecko upstream returned HTTP 429');
           throw new EvaluationError(
             'RATE_LIMITED',
             'Upstream market data provider is temporarily rate-limiting requests. Please retry shortly.',
@@ -114,7 +114,7 @@ export class CoinGeckoProClient implements MarketDataClient {
         if (!res.ok) {
           const text = await res.text().catch(() => '');
           console.warn(
-            `[priceproof-backend] CoinGecko HTTP ${res.status}:`,
+            `[priceproofs-backend] CoinGecko HTTP ${res.status}:`,
             sanitizeSecretError(text, [this.apiKey]).slice(0, 200)
           );
           throw new EvaluationError(
@@ -138,7 +138,7 @@ export class CoinGeckoProClient implements MarketDataClient {
     }
 
     console.warn(
-      '[priceproof-backend] CoinGecko transport failure:',
+      '[priceproofs-backend] CoinGecko transport failure:',
       sanitizeSecretError(lastErr, [this.apiKey])
     );
     throw new EvaluationError(

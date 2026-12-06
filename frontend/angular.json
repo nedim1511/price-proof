@@ -3,7 +3,7 @@
   "version": 1,
   "newProjectRoot": "projects",
   "projects": {
-    "priceproof-frontend": {
+    "priceproofs-frontend": {
       "projectType": "application",
       "schematics": {},
       "root": "",
@@ -60,10 +60,10 @@
           },
           "configurations": {
             "production": {
-              "buildTarget": "priceproof-frontend:build:production"
+              "buildTarget": "priceproofs-frontend:build:production"
             },
             "development": {
-              "buildTarget": "priceproof-frontend:build:development"
+              "buildTarget": "priceproofs-frontend:build:development"
             }
           },
           "defaultConfiguration": "development"

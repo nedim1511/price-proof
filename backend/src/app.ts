@@ -61,7 +61,7 @@ export function createApp(deps: AppDependencies): express.Express {
   app.get('/health', (_req, res) => {
     res.json({
       ok: true,
-      service: 'priceproof-backend',
+      service: 'priceproofs-backend',
       methodVersion: '1.0',
       timestampUtc: new Date().toISOString(),
     });
@@ -169,7 +169,7 @@ export function createApp(deps: AppDependencies): express.Express {
       config.solanaRpcUrl,
       config.coingeckoApiKey,
     ]);
-    console.error('[priceproof-backend] Unhandled error:', safeMessage);
+    console.error('[priceproofs-backend] Unhandled error:', safeMessage);
     res.status(500).json({
       error: {
         code: 'UPSTREAM_ERROR',

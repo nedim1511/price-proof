@@ -1,8 +1,8 @@
 module.exports = {
   apps: [
     {
-      name: 'priceproof-backend',
-      cwd: '/var/www/priceproof/backend',
+      name: 'priceproofs-backend',
+      cwd: '/var/www/priceproofs/backend',
       script: 'dist/server.js',
       instances: 1,
       exec_mode: 'fork',
@@ -13,8 +13,8 @@ module.exports = {
         TRUST_PROXY: 'loopback',
       },
       max_memory_restart: '300M',
-      out_file: '/var/log/pm2/priceproof-out.log',
-      error_file: '/var/log/pm2/priceproof-err.log',
+      out_file: '/var/log/pm2/priceproofs-out.log',
+      error_file: '/var/log/pm2/priceproofs-err.log',
       merge_logs: true,
     },
   ],

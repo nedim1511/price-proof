@@ -4,7 +4,7 @@
     <header class="wp-header">
       <div class="wp-title-group">
         <div class="wp-meta-line">
-          <span class="wp-doc-label">Valuation Workpaper</span>
+          <span class="wp-doc-label">PriceProofs Valuation Workpaper</span>
           <span class="meta-sep" aria-hidden="true">·</span>
           <span class="wp-ver num">Method v{{ workpaper.meta.methodVersion }}</span>
           <ng-container *ngIf="workpaper.meta.cached">
@@ -438,7 +438,7 @@
         </span>
       </div>
       <div class="wp-meta-stamp num">
-        Retrieved {{ formatUtcReadable(workpaper.meta.retrievedAtUtc) }} · Method v{{ workpaper.meta.methodVersion }}
+        PriceProofs · priceproofs.com · Retrieved {{ formatUtcReadable(workpaper.meta.retrievedAtUtc) }} · Method v{{ workpaper.meta.methodVersion }}
       </div>
     </div>
     <p class="wp-disclaimer">{{ workpaper.meta.disclaimer }}</p>

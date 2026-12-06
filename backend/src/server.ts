@@ -6,6 +6,6 @@ const app = createApp({ config });
 
 app.listen(config.port, config.host, () => {
   console.log(
-    `[priceproof-backend] listening on http://${config.host}:${config.port} (trustProxy=${String(config.trustProxy)}, CORS origins: ${config.frontendOrigins.join(', ')})`
+    `[priceproofs-backend] listening on http://${config.host}:${config.port} (trustProxy=${String(config.trustProxy)}, CORS origins: ${config.frontendOrigins.join(', ')})`
   );
 });

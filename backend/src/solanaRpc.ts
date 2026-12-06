@@ -97,7 +97,7 @@ export class SolanaRpcClient {
       });
     } catch (err) {
       console.warn(
-        '[priceproof-backend] Solana RPC transport error:',
+        '[priceproofs-backend] Solana RPC transport error:',
         sanitizeSecretError(err, [this.rpcUrl])
       );
       return {
@@ -110,7 +110,7 @@ export class SolanaRpcClient {
     }
 
     if (!response.ok) {
-      console.warn(`[priceproof-backend] Solana RPC HTTP ${response.status}`);
+      console.warn(`[priceproofs-backend] Solana RPC HTTP ${response.status}`);
       return {
         error: new EvaluationError(
           'UPSTREAM_ERROR',
@@ -134,7 +134,7 @@ export class SolanaRpcClient {
         return { retryWithVersion1: true };
       }
       console.warn(
-        `[priceproof-backend] Solana RPC error (${payload.error.code ?? 'unknown'}):`,
+        `[priceproofs-backend] Solana RPC error (${payload.error.code ?? 'unknown'}):`,
         sanitizeSecretError(payload.error.message ?? 'Unknown RPC error', [this.rpcUrl])
       );
       return {

@@ -116,6 +116,9 @@ test('Express HTTP API handles /health, /api/examples, input validation, in-flig
 
     const healthRes = await fetch(`${base}/health`);
     assert.equal(healthRes.status, 200);
+    const healthJson = (await healthRes.json()) as { ok: boolean; service: string };
+    assert.equal(healthJson.ok, true);
+    assert.equal(healthJson.service, 'priceproofs-backend');
 
     const exRes = await fetch(`${base}/api/examples`);
     assert.equal(exRes.status, 200);

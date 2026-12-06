@@ -1,6 +1,9 @@
-# PriceProof
+# PriceProofs
 
 **Documented, reproducible historical Solana token receipt valuations — free from post-transaction pool creation traps and look-ahead candle leakage.**
+
+- **Web App:** `https://priceproofs.com`
+- **API:** `https://api.priceproofs.com`
 
 Built for the **CoinGecko × Superteam "Long Tail" Hackathon** (**Analytics, Data & Media** track).
 
@@ -8,21 +11,21 @@ Built for the **CoinGecko × Superteam "Long Tail" Hackathon** (**Analytics, Dat
 
 ---
 
-## Why PriceProof Exists
+## Why PriceProofs Exists
 
 Historical pricing lookups on long-tail Solana DEX tokens routinely produce misleading valuations due to two real on-chain data traps verified against live mainnet data:
 
 1. **Post-Transaction Pool Creation Trap (`pool_created_at > blockTime`):** Today's #1 ranked pool on `/tokens/{mint}/pools` frequently did not exist when an older transaction settled. Querying only the top current pool either returns empty OHLCV history or causes tools to fall back to distorted post-tx/current spot prices.
 2. **Look-Ahead Candle Leakage (`candleStart + 60 > blockTime`):** Passing `before_timestamp=txBlockTime` to 1-minute OHLCV endpoints can return the **containing** minute candle whose `[candleStart, candleStart + 60)` window includes trades that occurred *after* `blockTime`.
 
-PriceProof solves both in a read-only, zero-wallet-connect analytical web app that outputs a side-by-side **Naïve vs. Defensible** comparison and a clean **`@media print` 1-page valuation workpaper** with honest statuses (`OBSERVED`, `THIN_MARKET`, `UNRESOLVED` — leaving price and USD value blank rather than fabricating `$0`).
+PriceProofs solves both in a read-only, zero-wallet-connect analytical web app that outputs a side-by-side **Naïve vs. Defensible** comparison and a clean **`@media print` 1-page valuation workpaper** with honest statuses (`OBSERVED`, `THIN_MARKET`, `UNRESOLVED` — leaving price and USD value blank rather than fabricating `$0`).
 
 ---
 
 ## Architecture & Stack
 
 ```text
-priceproof/
+priceproofs/
 ├── backend/    # Node.js + TypeScript + Express (port 3102, stateless + 5-min TTL cache + rate limit)
 ├── frontend/   # Standalone Angular 20 app (port 4302 dev proxy + @media print 1-page workpaper CSS)
 ├── deploy/     # PM2 ecosystem.config.cjs + Nginx HTTPS reverse-proxy template
@@ -136,15 +139,20 @@ We evaluated **15 live Solana mainnet transactions** end-to-end against archival
    cd backend && npm ci && npm run build
    cd ../frontend && npm ci && npm run build
    ```
-2. Configure `backend/.env` with production `FRONTEND_ORIGIN=https://your-domain.com`.
+2. Configure `backend/.env` with production URLs:
+   ```env
+   TRUST_PROXY=loopback
+   API_BASE_URL=https://api.priceproofs.com
+   FRONTEND_ORIGIN=https://priceproofs.com
+   ```
 3. Start the backend with PM2 using `deploy/ecosystem.config.cjs`:
    ```bash
    pm2 start deploy/ecosystem.config.cjs
    ```
-4. Serve `frontend/dist/priceproof-frontend/browser` behind Nginx using `deploy/nginx-priceproof.conf.example`.
+4. Serve `frontend/dist/priceproofs-frontend/browser` on `https://priceproofs.com` and proxy `https://api.priceproofs.com` behind Nginx using `deploy/nginx-priceproofs.conf.example`.
 
 ---
 
 ## Disclaimer
 
-PriceProof provides informational historical market evidence only. It is not tax, accounting, or legal advice.
+PriceProofs provides informational historical market evidence only. It is not tax, accounting, or legal advice.

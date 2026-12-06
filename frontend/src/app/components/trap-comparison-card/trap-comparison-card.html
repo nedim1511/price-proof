@@ -169,7 +169,7 @@
       </dl>
     </div>
 
-    <!-- Right: Pre-Transfer PriceProof -->
+    <!-- Right: Pre-Transfer PriceProofs -->
     <div
       class="comp-col comp-defensible"
       [class.comp-thin]="workpaper.evidence.status === 'THIN_MARKET'"
@@ -177,7 +177,7 @@
     >
       <div class="comp-col-head">
         <span class="comp-heading" [ngClass]="'heading-' + workpaper.evidence.status.toLowerCase()">
-          PriceProof · {{ workpaper.evidence.status }}
+          PriceProofs · {{ workpaper.evidence.status }}
         </span>
         <span class="comp-pool num" *ngIf="workpaper.evidence.selectedPoolName">
           {{ workpaper.evidence.dex }} · {{ workpaper.evidence.selectedPoolName }}
