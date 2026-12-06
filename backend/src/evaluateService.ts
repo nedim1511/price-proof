@@ -33,6 +33,17 @@ export class EvaluateService {
     rawRecipientWallet?: unknown
   ): Promise<EvaluateSuccessResponse> {
     const signature = typeof rawSignature === 'string' ? rawSignature.trim() : '';
+    if (
+      rawRecipientWallet !== undefined &&
+      rawRecipientWallet !== null &&
+      typeof rawRecipientWallet !== 'string'
+    ) {
+      throw new EvaluationError(
+        'INVALID_INPUT',
+        'recipientWallet must be a base58 Solana address string when provided.',
+        400
+      );
+    }
     const recipientWallet =
       typeof rawRecipientWallet === 'string' && rawRecipientWallet.trim().length > 0
         ? rawRecipientWallet.trim()

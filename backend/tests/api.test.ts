@@ -6,7 +6,7 @@ import { TtlCache } from '../src/cache.js';
 import { MarketDataClient } from '../src/coingeckoClient.js';
 import { AppConfig } from '../src/config.js';
 import { EvaluateService } from '../src/evaluateService.js';
-import { SolanaRpcClient, SPL_TOKEN_PROGRAM_ID } from '../src/solanaRpc.js';
+import { SolanaRpcClient } from '../src/solanaRpc.js';
 import { EvaluateSuccessResponse } from '../src/types.js';
 
 const testConfig: AppConfig = {
@@ -157,6 +157,14 @@ test('Express HTTP API handles /health, /api/examples, input validation, and wor
       body: JSON.stringify({ signature: 'a'.repeat(40_000) }),
     });
     assert.equal(bigRes.status, 413);
+
+    // Non-string recipientWallet -> 400 INVALID_INPUT
+    const badWalletTypeRes = await fetch(`${base}/api/evaluate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ signature: sig, recipientWallet: 12345 }),
+    });
+    assert.equal(badWalletTypeRes.status, 400);
 
     // Disallowed CORS origin -> 403 INVALID_INPUT
     const corsRes = await fetch(`${base}/health`, {

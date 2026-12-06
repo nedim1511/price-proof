@@ -296,10 +296,13 @@ export async function runHistoricalValuation(
       ? blockTime - latestValidCandle.candleCloseEpoch
       : null;
 
+    const isCandidateFresh =
+      candleAgeSeconds !== null && candleAgeSeconds <= FRESHNESS_MAX_SECONDS;
     candidate.validPriorCandlesCount = validPriorCandles.length;
     candidate.excludedLookAheadCandlesCount = excludedLookAhead.length;
-    candidate.preTxWindowVolumeUsd =
-      recent60mVolumeUsd > 0 ? recent60mVolumeUsd : allPriorCandlesVolumeUsd;
+    candidate.preTxWindowVolumeUsd = isCandidateFresh
+      ? recent60mVolumeUsd
+      : allPriorCandlesVolumeUsd;
     candidate.latestValidCloseUsd = latestValidCandle?.closeUsd ?? null;
     candidate.latestValidCandleCloseUtc = latestValidCandle?.candleCloseUtc ?? null;
     candidate.candleAgeSeconds = candleAgeSeconds;
@@ -503,12 +506,16 @@ export async function runHistoricalValuation(
     topPoolWasRejected =
       naiveTopPool.poolCreatedAtEpoch === null || naiveTopPool.poolCreatedAtEpoch > blockTime;
     if (topPoolWasRejected) {
-      // Probe once to empirically verify whether today's #1 pool had any pre-tx OHLCV candles
-      const naiveOhlcv = await client.getPoolMinuteOhlcv(naiveTopPool.address, mint, blockTime, 5);
-      const validNaiveCandles = naiveOhlcv.candles
-        .map((c) => buildCandleRecord(c, blockTime))
-        .filter((c): c is CandleRecord => c !== null);
-      naivePoolPreTxCandlesCount = validNaiveCandles.length;
+      // Secondary diagnostic probe: verify whether today's #1 pool had any pre-tx OHLCV candles
+      const naiveOhlcv = await client
+        .getPoolMinuteOhlcv(naiveTopPool.address, mint, blockTime, 5)
+        .catch(() => null);
+      if (naiveOhlcv && (!naiveOhlcv.baseAddress || naiveOhlcv.baseAddress === mint)) {
+        const validNaiveCandles = naiveOhlcv.candles
+          .map((c) => buildCandleRecord(c, blockTime))
+          .filter((c): c is CandleRecord => c !== null);
+        naivePoolPreTxCandlesCount = validNaiveCandles.length;
+      }
     } else {
       const probedNaive = probedOutcomes.find(
         (o) => o.candidate.address === naiveTopPool.address
@@ -520,7 +527,10 @@ export async function runHistoricalValuation(
     }
   }
 
-  // Pick the most relevant look-ahead candle if any was excluded (prefer selected pool or #1 pool)
+  // Pick the most relevant look-ahead candle from the selected pool or #1 pool (avoid mixing unrelated pools)
+  const naiveTopProbed = naiveTopPool
+    ? probedOutcomes.find((o) => o.candidate.address === naiveTopPool.address)
+    : undefined;
   const relevantLookAhead =
     (selectedOutcome?.excludedLookAheadCandles[0]
       ? {
@@ -530,8 +540,14 @@ export async function runHistoricalValuation(
           dex: selectedOutcome.candidate.dex,
         }
       : null) ??
-    allExcludedLookAhead[0] ??
-    null;
+    (naiveTopProbed?.excludedLookAheadCandles[0]
+      ? {
+          ...naiveTopProbed.excludedLookAheadCandles[0],
+          poolAddress: naiveTopProbed.candidate.address,
+          poolName: naiveTopProbed.candidate.name,
+          dex: naiveTopProbed.candidate.dex,
+        }
+      : null);
 
   let trapType: TrapType = 'NONE';
   if (topPoolWasRejected && relevantLookAhead) {

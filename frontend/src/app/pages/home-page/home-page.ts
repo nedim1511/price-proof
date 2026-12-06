@@ -1,9 +1,10 @@
 import { HttpErrorResponse } from '@angular/common/http';
 import { CommonModule } from '@angular/common';
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
-import { combineLatest } from 'rxjs';
+import { Subscription, combineLatest } from 'rxjs';
 import { WorkpaperViewComponent } from '../../components/workpaper-view/workpaper-view';
 import {
   ApiErrorResponse,
@@ -78,6 +79,8 @@ export class HomePageComponent implements OnInit {
   private readonly api = inject(PriceproofApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private activeEvalSub: Subscription | null = null;
 
   readonly examples = signal<CuratedExampleCase[]>(FALLBACK_EXAMPLES);
   readonly activeSlug = signal<string | null>(null);
@@ -125,19 +128,23 @@ export class HomePageComponent implements OnInit {
   protected readonly shortAddress = shortAddress;
 
   ngOnInit(): void {
-    this.api.getExamples().subscribe({
-      next: (list) => {
-        if (list.length > 0) {
-          this.examples.set(list);
-        }
-      },
-      error: () => {
-        // Keep fallback metadata if backend examples request fails transiently
-      },
-    });
+    this.api
+      .getExamples()
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (list) => {
+          if (list.length > 0) {
+            this.examples.set(list);
+          }
+        },
+        error: () => {
+          // Keep fallback metadata if backend examples request fails transiently
+        },
+      });
 
-    combineLatest([this.route.paramMap, this.route.queryParamMap]).subscribe(
-      ([params, query]) => {
+    combineLatest([this.route.paramMap, this.route.queryParamMap])
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(([params, query]) => {
         const slug = params.get('slug');
         const querySig = query.get('sig');
         const queryWallet = query.get('wallet') ?? '';
@@ -169,8 +176,7 @@ export class HomePageComponent implements OnInit {
         this.signatureInput = defaultCase.signature;
         this.walletInput = defaultCase.recipientWallet;
         this.runEvaluation(defaultCase.signature, defaultCase.recipientWallet);
-      }
-    );
+      });
   }
 
   onSubmit(): void {
@@ -184,6 +190,16 @@ export class HomePageComponent implements OnInit {
       });
       return;
     }
+
+    const currentSig = this.route.snapshot.queryParamMap.get('sig') ?? '';
+    const currentWallet = this.route.snapshot.queryParamMap.get('wallet') ?? '';
+    const isCaseRoute = this.route.snapshot.paramMap.has('slug');
+
+    if (!isCaseRoute && currentSig === sig && currentWallet === wallet) {
+      this.runEvaluation(sig, wallet);
+      return;
+    }
+
     this.router.navigate(['/'], {
       queryParams: wallet ? { sig, wallet } : { sig },
     });
@@ -215,11 +231,15 @@ export class HomePageComponent implements OnInit {
   }
 
   private runEvaluation(signature: string, recipientWallet?: string): void {
+    this.activeEvalSub?.unsubscribe();
     this.loading.set(true);
     this.errorState.set(null);
     this.selectionPrompt.set(null);
 
-    this.api.evaluate(signature, recipientWallet).subscribe({
+    this.activeEvalSub = this.api
+      .evaluate(signature, recipientWallet)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
       next: (res) => {
         this.loading.set(false);
         if (res.kind === 'WORKPAPER') {

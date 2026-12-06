@@ -44,6 +44,31 @@ function parseRawAmount(entry: RpcTokenBalance): bigint {
   return BigInt(raw);
 }
 
+function parseValidatedTokenBalance(entry: RpcTokenBalance): {
+  raw: bigint;
+  owner: string;
+  mint: string;
+  decimals: number;
+  tokenProgram: 'SPL Token' | 'Token-2022' | 'Unknown';
+} {
+  const raw = parseRawAmount(entry);
+  const decimals = entry.uiTokenAmount?.decimals;
+  if (typeof decimals !== 'number' || !entry.owner || !entry.mint) {
+    throw new EvaluationError(
+      'UNSUPPORTED_SHAPE',
+      'Token balance entry is missing owner, mint, or decimals metadata.',
+      422
+    );
+  }
+  return {
+    raw,
+    owner: entry.owner,
+    mint: entry.mint,
+    decimals,
+    tokenProgram: resolveTokenProgram(entry.programId),
+  };
+}
+
 function computeNativeSolDelta(
   tx: RpcParsedTransaction,
   walletAddress: string
@@ -150,51 +175,42 @@ export function decodeReceiptFromTransaction(
   const byAccount = new Map<number, AccountDeltaEntry>();
 
   for (const pre of preBalances) {
-    const preRaw = parseRawAmount(pre);
-    const decimals = pre.uiTokenAmount?.decimals;
-    if (typeof decimals !== 'number' || !pre.owner || !pre.mint) {
-      throw new EvaluationError(
-        'UNSUPPORTED_SHAPE',
-        'Token balance entry is missing owner, mint, or decimals metadata.',
-        422
-      );
-    }
+    const parsed = parseValidatedTokenBalance(pre);
     byAccount.set(pre.accountIndex, {
       accountIndex: pre.accountIndex,
-      owner: pre.owner,
-      mint: pre.mint,
-      decimals,
-      tokenProgram: resolveTokenProgram(pre.programId),
-      preRaw,
+      owner: parsed.owner,
+      mint: parsed.mint,
+      decimals: parsed.decimals,
+      tokenProgram: parsed.tokenProgram,
+      preRaw: parsed.raw,
       postRaw: 0n,
     });
   }
 
   for (const post of postBalances) {
-    const postRaw = parseRawAmount(post);
-    const decimals = post.uiTokenAmount?.decimals;
-    if (typeof decimals !== 'number' || !post.owner || !post.mint) {
-      throw new EvaluationError(
-        'UNSUPPORTED_SHAPE',
-        'Token balance entry is missing owner, mint, or decimals metadata.',
-        422
-      );
-    }
+    const parsed = parseValidatedTokenBalance(post);
     const existing = byAccount.get(post.accountIndex);
     if (existing) {
-      existing.postRaw = postRaw;
+      if (existing.owner !== parsed.owner || existing.mint !== parsed.mint) {
+        throw new EvaluationError(
+          'UNSUPPORTED_SHAPE',
+          'Token account ownership or mint changed mid-transaction (e.g. SetAuthority), which is unsupported for simple balance-delta valuation.',
+          422
+        );
+      }
+      existing.postRaw = parsed.raw;
       if (existing.tokenProgram === 'Unknown') {
-        existing.tokenProgram = resolveTokenProgram(post.programId);
+        existing.tokenProgram = parsed.tokenProgram;
       }
     } else {
       byAccount.set(post.accountIndex, {
         accountIndex: post.accountIndex,
-        owner: post.owner,
-        mint: post.mint,
-        decimals,
-        tokenProgram: resolveTokenProgram(post.programId),
+        owner: parsed.owner,
+        mint: parsed.mint,
+        decimals: parsed.decimals,
+        tokenProgram: parsed.tokenProgram,
         preRaw: 0n,
-        postRaw,
+        postRaw: parsed.raw,
       });
     }
   }

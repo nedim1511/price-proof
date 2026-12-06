@@ -245,3 +245,36 @@ test('surfaces FAILED_TRANSACTION, UNAVAILABLE_IN_RPC, MISSING_BLOCK_TIME, and S
     (err: unknown) => err instanceof EvaluationError && err.code === 'UNSUPPORTED_SHAPE'
   );
 });
+
+test('rejects mid-transaction token account ownership change (SetAuthority) as UNSUPPORTED_SHAPE', () => {
+  const tx: RpcParsedTransaction = {
+    slot: 420000000,
+    blockTime: 1780000000,
+    meta: {
+      err: null,
+      preTokenBalances: [
+        {
+          accountIndex: 1,
+          mint: MINT_A,
+          owner: SENDER,
+          programId: SPL_TOKEN_PROGRAM_ID,
+          uiTokenAmount: { amount: '100000000', decimals: 6 },
+        },
+      ],
+      postTokenBalances: [
+        {
+          accountIndex: 1,
+          mint: MINT_A,
+          owner: RECIPIENT,
+          programId: SPL_TOKEN_PROGRAM_ID,
+          uiTokenAmount: { amount: '100000000', decimals: 6 },
+        },
+      ],
+    },
+  };
+
+  assert.throws(
+    () => decodeReceiptFromTransaction(tx, SIG, RECIPIENT),
+    (err: unknown) => err instanceof EvaluationError && err.code === 'UNSUPPORTED_SHAPE'
+  );
+});
