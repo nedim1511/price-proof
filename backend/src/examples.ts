@@ -5,7 +5,7 @@ export const CURATED_EXAMPLES: CuratedExampleCase[] = [
     slug: 'pool-creation-trap',
     routePath: '/case/pool-creation-trap',
     badge: 'Case 1 · Pool Creation Trap',
-    title: 'GIGA Apr 25 — Post-Tx Top Pool Rejected',
+    title: 'GIGA Apr 25 · Post-Tx Top Pool Rejected',
     subtitle:
       "A younger Raydium GIGA/SOL pool post-dates this April 25 receipt; PriceProofs rejects post-tx pools and resolves the prior Meteora GIGA/USDC candle.",
     expectedStatus: 'OBSERVED',
@@ -19,7 +19,7 @@ export const CURATED_EXAMPLES: CuratedExampleCase[] = [
     slug: 'long-tail-dex',
     routePath: '/case/long-tail-dex',
     badge: 'Case 2 · Long-Tail Pump.fun + Look-Ahead',
-    title: 'JIMMY (Token-2022) — Containing Candle Excluded',
+    title: 'JIMMY (Token-2022) · Containing Candle Excluded',
     subtitle:
       'Long-tail Pump.fun Token-2022 receipt whose containing 1-minute candle crosses blockTime; PriceProofs enforces candleStart + 60 <= blockTime.',
     expectedStatus: 'OBSERVED',
@@ -33,7 +33,7 @@ export const CURATED_EXAMPLES: CuratedExampleCase[] = [
     slug: 'unresolved-receipt',
     routePath: '/case/unresolved-receipt',
     badge: 'Case 3 · Honest Abstention',
-    title: 'OKKZ Pre-Pool — UNRESOLVED (Blank Price)',
+    title: 'OKKZ Pre-Pool · UNRESOLVED (Blank Price)',
     subtitle:
       'Received before the token’s tracked DEX pool existed; PriceProofs rejects post-tx pools and leaves price and USD value blank rather than fabricating $0.',
     expectedStatus: 'UNRESOLVED',

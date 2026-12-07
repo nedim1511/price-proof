@@ -1,6 +1,6 @@
 # PriceProofs
 
-**Documented, reproducible historical Solana token receipt valuations — free from post-transaction pool creation traps and look-ahead candle leakage.**
+**Documented, reproducible historical Solana token receipt valuations, free from post-transaction pool creation traps and look-ahead candle leakage.**
 
 - **Live Web App:** [https://priceproofs.com](https://priceproofs.com)
 - **Live API:** [https://api.priceproofs.com](https://api.priceproofs.com)
@@ -8,7 +8,7 @@
 
 Built for the **CoinGecko × Superteam "Long Tail" Hackathon** (**Analytics, Data & Media** track).
 
-> **Data Attribution:** Market data and historical 1-minute OHLCV candles are powered by CoinGecko — [Data provided by CoinGecko](https://www.coingecko.com/en/api).
+> **Data Attribution:** Market data and historical 1-minute OHLCV candles are powered by CoinGecko ([Data provided by CoinGecko](https://www.coingecko.com/en/api)).
 
 ---
 
@@ -19,7 +19,7 @@ Historical pricing lookups on long-tail Solana DEX tokens routinely produce misl
 1. **Post-Transaction Pool Creation Trap (`pool_created_at > blockTime`):** Today's #1 ranked pool on `/tokens/{mint}/pools` frequently did not exist when an older transaction settled. Querying only the top current pool either returns empty OHLCV history or causes tools to fall back to distorted post-tx/current spot prices.
 2. **Look-Ahead Candle Leakage (`candleStart + 60 > blockTime`):** Passing `before_timestamp=txBlockTime` to 1-minute OHLCV endpoints can return the **containing** minute candle whose `[candleStart, candleStart + 60)` window includes trades that occurred *after* `blockTime`.
 
-PriceProofs solves both in a read-only, zero-wallet-connect analytical web app that outputs a side-by-side **Naïve vs. Defensible** comparison and a clean **`@media print` 1-page valuation workpaper** with honest statuses (`OBSERVED`, `THIN_MARKET`, `UNRESOLVED` — leaving price and USD value blank rather than fabricating `$0`).
+PriceProofs solves both in a read-only, zero-wallet-connect analytical web app that outputs a side-by-side **Naïve vs. Defensible** comparison and a clean **`@media print` 1-page valuation workpaper** with honest statuses (`OBSERVED`, `THIN_MARKET`, and `UNRESOLVED`, leaving price and USD value blank rather than fabricating `$0`).
 
 ---
 
@@ -27,26 +27,26 @@ PriceProofs solves both in a read-only, zero-wallet-connect analytical web app t
 
 Captured directly from the live production app at [`https://priceproofs.com`](https://priceproofs.com).
 
-### 1. Case 1 — Post-Transaction Pool Creation Trap Avoided (`GIGA`)
+### 1. Case 1: Post-Transaction Pool Creation Trap Avoided (`GIGA`)
 [Open live case →](https://priceproofs.com/app/cases/pool-creation-trap)
 
 Today's `#1` ranked Raydium `GIGA/SOL` pool was created on `2026-05-01`, after this `2026-04-25` receipt settled. PriceProofs paginates through candidate pools, rejects every post-tx pool (**50 post-tx pools rejected** in the live mainnet capture; 48 at initial benchmark), and resolves the strictly prior Meteora `GIGA/USDC` 1m close (`$0.0018362`, `$207.43`).
 
-![Case 1 — GIGA Post-Transaction Pool Creation Trap Avoided](docs/screenshots/case-1-giga-pool-trap.png)
+![Case 1: GIGA Post-Transaction Pool Creation Trap Avoided](docs/screenshots/case-1-giga-pool-trap.png)
 
-### 2. Case 2 — Look-Ahead Containing Candle Excluded (`JIMMY`)
+### 2. Case 2: Look-Ahead Containing Candle Excluded (`JIMMY`)
 [Open live case →](https://priceproofs.com/app/cases/long-tail-dex)
 
 The inline SVG 1-minute candle timeline shows the transaction timestamp (`TX 10:39:18 UTC`) slicing directly through the excluded red `CONTAINING 1M` candle (`10:39`), which creates a **`-5.30%` naïve valuation distortion** (`$51.22` naïve vs. `$54.09` observed from the strictly completed prior `10:35` candle).
 
-![Case 2 — JIMMY Inline SVG Candle Chart and -5.30% Look-Ahead Gap](docs/screenshots/case-2-jimmy-lookahead.png)
+![Case 2: JIMMY Inline SVG Candle Chart and -5.30% Look-Ahead Gap](docs/screenshots/case-2-jimmy-lookahead.png)
 
-### 3. Case 3 — Honest `UNRESOLVED` Abstention (`OKKZ`)
+### 3. Case 3: Honest `UNRESOLVED` Abstention (`OKKZ`)
 [Open live case →](https://priceproofs.com/app/cases/unresolved-receipt)
 
 When a Token-2022 transfer settles before any tracked DEX pool existed (`0 / 1` eligible pre-tx pools, `1` post-tx pool rejected), PriceProofs marks the receipt `UNRESOLVED` and leaves both unit price and USD value **intentionally blank (`—`, never `$0`)**, with full audit notes explaining why.
 
-![Case 3 — OKKZ Honest UNRESOLVED Valuation with Blank Price and Value](docs/screenshots/case-3-okkz-unresolved.png)
+![Case 3: OKKZ Honest UNRESOLVED Valuation with Blank Price and Value](docs/screenshots/case-3-okkz-unresolved.png)
 
 ### 4. One-Page Printable PDF Workpaper Preview
 Every valuation exports cleanly via **Print PDF** (`@media print`) into a single US Letter / A4 audit workpaper combining KPI totals, full un-truncated Solana settlement hashes, DEX candle OHLC, audit flags, the inline SVG candle chart, the Naïve vs. Defensible comparison, and CoinGecko attribution.
@@ -76,9 +76,9 @@ All API credentials (`SOLANA_RPC_URL` and `COINGECKO_API_KEY`) stay strictly ser
 ### 1. Solana Archival RPC (`getTransaction`)
 - Calls JSON-RPC `getTransaction(signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0 })` (with automatic fallback to `maxSupportedTransactionVersion: 1` when `-32015` indicates a v1 transaction).
 - Computes exact net settled asset deltas using **`BigInt` balance diffs** across `meta.preTokenBalances` / `meta.postTokenBalances` and `meta.preBalances` / `meta.postBalances`:
-  - **SPL & Token-2022 transfers** — accurately captures inner instructions and on-chain Token-2022 withheld transfer fees without floating-point drift.
-  - **DEX swaps & multi-asset legs** — identifies the signer wallet across major Solana DEX/AMM programs (Jupiter, Raydium, Meteora, Orca, Pump.fun, PumpSwap, Phoenix, Lifinity) and surfaces related swap legs alongside the valued asset.
-  - **Native SOL transfers** — separates attributable native SOL transfers from network fees, ATA rent, and Jito MEV tips.
+  - **SPL & Token-2022 transfers:** accurately captures inner instructions and on-chain Token-2022 withheld transfer fees without floating-point drift.
+  - **DEX swaps & multi-asset legs:** identifies the signer wallet across major Solana DEX/AMM programs (Jupiter, Raydium, Meteora, Orca, Pump.fun, PumpSwap, Phoenix, Lifinity) and surfaces related swap legs alongside the valued asset.
+  - **Native SOL transfers:** separates attributable native SOL transfers from network fees, ATA rent, and Jito MEV tips.
 - Explicitly distinguishes:
   - `FAILED_TRANSACTION` (`meta.err !== null`)
   - `UNAVAILABLE_IN_RPC` (`result === null`)
@@ -88,9 +88,9 @@ All API credentials (`SOLANA_RPC_URL` and `COINGECKO_API_KEY`) stay strictly ser
 
 ### 2. CoinGecko Pro Onchain API (`https://pro-api.coingecko.com/api/v3`)
 Authenticated server-side via `x-cg-pro-api-key`:
-1. `GET /onchain/networks/solana/tokens/{mint}` — token symbol, name, decimals metadata.
-2. `GET /onchain/networks/solana/tokens/{mint}/pools?page={1..5}` — paginated pool discovery (bounded to 5 pages / 100 pools). Rejects every pool with `pool_created_at > txBlockTime` (preserving rejected higher-ranked pools for workpaper documentation).
-3. `GET /onchain/networks/solana/pools/{pool_address}/ohlcv/minute?aggregate=1&before_timestamp={blockTime}&limit=65&currency=usd&token={mint}&include_empty_intervals=false` — probes up to the top 5 eligible pre-tx pools:
+1. `GET /onchain/networks/solana/tokens/{mint}`: token symbol, name, decimals metadata.
+2. `GET /onchain/networks/solana/tokens/{mint}/pools?page={1..5}`: paginated pool discovery (bounded to 5 pages / 100 pools). Rejects every pool with `pool_created_at > txBlockTime` (preserving rejected higher-ranked pools for workpaper documentation).
+3. `GET /onchain/networks/solana/pools/{pool_address}/ohlcv/minute?aggregate=1&before_timestamp={blockTime}&limit=65&currency=usd&token={mint}&include_empty_intervals=false`: probes up to the top 5 eligible pre-tx pools:
    - Always passes **explicit `token={mint}`** and **fails closed** unless CoinGecko's response confirms `meta.base.address === mint`.
    - Leaves empty-interval filling **disabled** (`include_empty_intervals=false`) so thin pools never synthesize fake flat candles.
    - Fetches 65 minute buckets so the 60-minute pre-transfer volume window is not truncated on active pools.

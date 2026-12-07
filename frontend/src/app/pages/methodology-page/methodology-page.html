@@ -14,7 +14,7 @@
       <div class="step-num">01</div>
       <h2>Settled On-Chain Balance Deltas</h2>
       <p>
-        Token quantities are never inferred from raw instruction arguments—which can overstate amounts on Token-2022 transfer-fee mints. Instead, PriceProofs fetches the confirmed transaction via archival Solana RPC <span class="code-inline">getTransaction</span> and computes exact <span class="code-inline">BigInt</span> balance deltas across SPL transfers, airdrops, DEX swap legs (identifying the signer wallet), and native SOL transfers.
+        Token quantities are never inferred from raw instruction arguments, which can overstate amounts on Token-2022 transfer-fee mints. Instead, PriceProofs fetches the confirmed transaction via archival Solana RPC <span class="code-inline">getTransaction</span> and computes exact <span class="code-inline">BigInt</span> balance deltas across SPL transfers, airdrops, DEX swap legs (identifying the signer wallet), and native SOL transfers.
       </p>
     </section>
 
@@ -48,7 +48,7 @@
         </li>
         <li>
           <span class="status-pill status-unresolved">Unresolved</span>
-          <span>Zero qualifying pre-tx pools or completed candles exist within 24 hours. Unit price and USD value remain intentionally blank—never fabricated as $0.</span>
+          <span>Zero qualifying pre-tx pools or completed candles exist within 24 hours. Unit price and USD value remain intentionally blank and are never fabricated as $0.</span>
         </li>
       </ul>
     </section>
