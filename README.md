@@ -4,6 +4,7 @@
 
 - **Live Web App:** [https://priceproofs.com](https://priceproofs.com)
 - **Live API:** [https://api.priceproofs.com](https://api.priceproofs.com)
+- **Demo Video (2m 52s):** [Watch on YouTube](https://youtu.be/_MDN8gi5mVM)
 
 Built for the **CoinGecko × Superteam "Long Tail" Hackathon** (**Analytics, Data & Media** track).
 
@@ -74,13 +75,16 @@ All API credentials (`SOLANA_RPC_URL` and `COINGECKO_API_KEY`) stay strictly ser
 
 ### 1. Solana Archival RPC (`getTransaction`)
 - Calls JSON-RPC `getTransaction(signature, { encoding: 'jsonParsed', maxSupportedTransactionVersion: 0 })` (with automatic fallback to `maxSupportedTransactionVersion: 1` when `-32015` indicates a v1 transaction).
-- Computes exact net credited token quantities for `(recipientWallet, mint)` using **`BigInt` deltas across `meta.preTokenBalances` and `meta.postTokenBalances`** — accurately capturing inner instructions and Token-2022 withheld transfer fees without floating-point drift.
+- Computes exact net settled asset deltas using **`BigInt` balance diffs** across `meta.preTokenBalances` / `meta.postTokenBalances` and `meta.preBalances` / `meta.postBalances`:
+  - **SPL & Token-2022 transfers** — accurately captures inner instructions and on-chain Token-2022 withheld transfer fees without floating-point drift.
+  - **DEX swaps & multi-asset legs** — identifies the signer wallet across major Solana DEX/AMM programs (Jupiter, Raydium, Meteora, Orca, Pump.fun, PumpSwap, Phoenix, Lifinity) and surfaces related swap legs alongside the valued asset.
+  - **Native SOL transfers** — separates attributable native SOL transfers from network fees, ATA rent, and Jito MEV tips.
 - Explicitly distinguishes:
   - `FAILED_TRANSACTION` (`meta.err !== null`)
   - `UNAVAILABLE_IN_RPC` (`result === null`)
   - `MISSING_BLOCK_TIME` (`blockTime === null`)
-  - `UNSUPPORTED_SHAPE` (native SOL-only transfers, SPL-to-SPL or SOL-settled swaps, SOL-to-WSOL self-wraps, mid-tx ownership changes, missing pre/post balance snapshots, or unparseable/confidential Token-2022 balances)
-  - `RECIPIENT_SELECTION_REQUIRED` (multi-recipient distributions when `recipientWallet` is omitted)
+  - `UNSUPPORTED_SHAPE` (transactions with no attributable SPL/Token-2022 or native SOL balance delta such as memo/vote/fee-only txs, mid-tx ownership or mint changes like `SetAuthority`, missing pre/post balance snapshots, or unparseable/confidential Token-2022 balances)
+  - `RECIPIENT_SELECTION_REQUIRED` (multi-recipient distributions or multi-leg swaps when `recipientWallet` / leg is omitted)
 
 ### 2. CoinGecko Pro Onchain API (`https://pro-api.coingecko.com/api/v3`)
 Authenticated server-side via `x-cg-pro-api-key`:
@@ -118,9 +122,9 @@ We evaluated **15 live Solana mainnet transactions** end-to-end against archival
 | 10 | **OKKZ Pre-Pool** (`5Lzs8Zm...`) | `UNRESOLVED` (blank price/value) | Token received prior to `OKKZ/USDT` pool creation; 1 post-tx pool rejected, 0 pre-tx pools, price left blank |
 | 11 | **Zero-Decimal Transfer** (`wUY7xHC...`) | `UNRESOLVED` (blank price/value) | Clean integer delta (`2,290`) decoded with `decimals=0`, price/value left blank |
 | 12 | **Multi-Recipient** (`4tkkhk4...`) | `RECIPIENT_SELECTION_REQUIRED` → `OBSERVED` | Prompted 2 choices when wallet omitted; resolved USDC quote-side `SOL/USDC` (`TARGET_IS_QUOTE_TOKEN`, `$1.0023`) |
-| 13 | **Jupiter Swap** (`2A6bbRL...`) | `UNSUPPORTED_SHAPE` (HTTP 422) | Rejected Token→Token swap where wallet had both outgoing and incoming SPL deltas |
+| 13 | **Jupiter Swap** (`2A6bbRL...`) | `SWAP` (expanded decoder) | Originally rejected in v1 receipt-only mode; now decoded with signer-wallet swap leg detection & related legs |
 | 14 | **Failed Tx** (`5RbfUqq...`) | `FAILED_TRANSACTION` (HTTP 422) | Explicitly surfaced `meta.err !== null` |
-| 15 | **SOL-Only / Unknown Sig** (`3rRf6kN...` / `2222...`) | `UNSUPPORTED_SHAPE` (422) / `UNAVAILABLE_IN_RPC` (404) | Explicitly distinguished SOL-only transfer vs. signature absent from RPC history |
+| 15 | **SOL-Only / Unknown Sig** (`3rRf6kN...` / `2222...`) | `NATIVE_SOL_TRANSFER` / `UNAVAILABLE_IN_RPC` (404) | Native SOL transfers now decoded (net of fees/rent/tips); unknown signatures explicitly return `404` |
 
 ---
 
@@ -162,7 +166,7 @@ We evaluated **15 live Solana mainnet transactions** end-to-end against archival
    npm start
    ```
 
-4. Open `http://localhost:4302` (or direct case routes `/case/pool-creation-trap`, `/case/long-tail-dex`, `/case/unresolved-receipt`).
+4. Open `http://localhost:4302` (or direct case routes `/app/cases/pool-creation-trap`, `/app/cases/long-tail-dex`, `/app/cases/unresolved-receipt`).
 
 ---
 
