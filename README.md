@@ -2,8 +2,8 @@
 
 **Documented, reproducible historical Solana token receipt valuations — free from post-transaction pool creation traps and look-ahead candle leakage.**
 
-- **Web App:** `https://priceproofs.com`
-- **API:** `https://api.priceproofs.com`
+- **Live Web App:** [https://priceproofs.com](https://priceproofs.com)
+- **Live API:** [https://api.priceproofs.com](https://api.priceproofs.com)
 
 Built for the **CoinGecko × Superteam "Long Tail" Hackathon** (**Analytics, Data & Media** track).
 
@@ -19,6 +19,40 @@ Historical pricing lookups on long-tail Solana DEX tokens routinely produce misl
 2. **Look-Ahead Candle Leakage (`candleStart + 60 > blockTime`):** Passing `before_timestamp=txBlockTime` to 1-minute OHLCV endpoints can return the **containing** minute candle whose `[candleStart, candleStart + 60)` window includes trades that occurred *after* `blockTime`.
 
 PriceProofs solves both in a read-only, zero-wallet-connect analytical web app that outputs a side-by-side **Naïve vs. Defensible** comparison and a clean **`@media print` 1-page valuation workpaper** with honest statuses (`OBSERVED`, `THIN_MARKET`, `UNRESOLVED` — leaving price and USD value blank rather than fabricating `$0`).
+
+---
+
+## Screenshots
+
+Captured directly from the live production app at [`https://priceproofs.com`](https://priceproofs.com).
+
+### 1. Case 1 — Post-Transaction Pool Creation Trap Avoided (`GIGA`)
+[Open live case →](https://priceproofs.com/app/cases/pool-creation-trap)
+
+Today's `#1` ranked Raydium `GIGA/SOL` pool was created on `2026-05-01`, after this `2026-04-25` receipt settled. PriceProofs paginates through candidate pools, rejects every post-tx pool (**50 post-tx pools rejected** in the live mainnet capture; 48 at initial benchmark), and resolves the strictly prior Meteora `GIGA/USDC` 1m close (`$0.0018362`, `$207.43`).
+
+![Case 1 — GIGA Post-Transaction Pool Creation Trap Avoided](docs/screenshots/case-1-giga-pool-trap.png)
+
+### 2. Case 2 — Look-Ahead Containing Candle Excluded (`JIMMY`)
+[Open live case →](https://priceproofs.com/app/cases/long-tail-dex)
+
+The inline SVG 1-minute candle timeline shows the transaction timestamp (`TX 10:39:18 UTC`) slicing directly through the excluded red `CONTAINING 1M` candle (`10:39`), which creates a **`-5.30%` naïve valuation distortion** (`$51.22` naïve vs. `$54.09` observed from the strictly completed prior `10:35` candle).
+
+![Case 2 — JIMMY Inline SVG Candle Chart and -5.30% Look-Ahead Gap](docs/screenshots/case-2-jimmy-lookahead.png)
+
+### 3. Case 3 — Honest `UNRESOLVED` Abstention (`OKKZ`)
+[Open live case →](https://priceproofs.com/app/cases/unresolved-receipt)
+
+When a Token-2022 transfer settles before any tracked DEX pool existed (`0 / 1` eligible pre-tx pools, `1` post-tx pool rejected), PriceProofs marks the receipt `UNRESOLVED` and leaves both unit price and USD value **intentionally blank (`—`, never `$0`)**, with full audit notes explaining why.
+
+![Case 3 — OKKZ Honest UNRESOLVED Valuation with Blank Price and Value](docs/screenshots/case-3-okkz-unresolved.png)
+
+### 4. One-Page Printable PDF Workpaper Preview
+Every valuation exports cleanly via **Print PDF** (`@media print`) into a single US Letter / A4 audit workpaper combining KPI totals, full un-truncated Solana settlement hashes, DEX candle OHLC, audit flags, the inline SVG candle chart, the Naïve vs. Defensible comparison, and CoinGecko attribution.
+
+<p align="center">
+  <img src="docs/screenshots/workpaper-1page-pdf-preview.png" alt="One-Page Printed PDF Valuation Workpaper Preview (JIMMY)" width="760" />
+</p>
 
 ---
 

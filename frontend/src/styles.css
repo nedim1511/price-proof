@@ -401,7 +401,7 @@ summary:focus-visible,
 /* ── 1-Page Printable Workpaper (@media print) ─────────────── */
 @page {
   size: auto;
-  margin: 0.34in;
+  margin: 0.28in;
 }
 
 @media print {
@@ -409,7 +409,7 @@ summary:focus-visible,
   body {
     background: #ffffff !important;
     color: #000000 !important;
-    font-size: 10px;
+    font-size: 9.5px;
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -425,7 +425,7 @@ summary:focus-visible,
 
   .print-only-full {
     display: inline !important;
-    font-size: 8px;
+    font-size: 7.5px;
     word-break: break-all;
   }
 
@@ -457,103 +457,273 @@ summary:focus-visible,
   .surface-card {
     box-shadow: none !important;
     border-color: #cbd5e1 !important;
-    border-radius: 6px !important;
+    border-radius: 5px !important;
+    break-inside: avoid;
   }
 
   /* Ensure Summary + Trap Analysis both render on print regardless of active screen tab */
   .wp-print-section {
-    display: block !important;
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 7px !important;
   }
 
   .workpaper-sheet {
+    gap: 7px !important;
+  }
+
+  .wp-crumb-row {
+    font-size: 8.5px !important;
+  }
+
+  .wp-title-row {
+    margin-top: 1px !important;
     gap: 8px !important;
   }
 
   .wp-title-group h1,
   .wp-title-group h2 {
     font-size: 14px !important;
-    margin: 2px 0 !important;
+    margin: 0 !important;
+  }
+
+  .wp-token-name {
+    font-size: 10.5px !important;
+  }
+
+  .wp-subtitle {
+    margin: 2px 0 0 !important;
+    font-size: 9px !important;
+    line-height: 1.3 !important;
+    max-width: none !important;
+  }
+
+  .status-pill {
+    padding: 1px 7px !important;
+    font-size: 8.5px !important;
   }
 
   .kpi-grid {
     grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
-    gap: 8px !important;
+    gap: 7px !important;
   }
 
   .kpi-card {
-    padding: 8px 10px !important;
+    padding: 6px 9px !important;
+    gap: 2px !important;
   }
 
   .kpi-value {
     font-size: 12px !important;
   }
 
+  .kpi-unit {
+    font-size: 8.5px !important;
+  }
+
   .kpi-label,
   .kpi-sub {
-    font-size: 8px !important;
+    font-size: 7.5px !important;
+    line-height: 1.25 !important;
   }
 
   .ledger-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px !important;
+    gap: 8px !important;
   }
 
   .ledger-card {
-    padding: 8px 10px !important;
+    padding: 7px 10px !important;
+  }
+
+  .ledger-head {
+    padding-bottom: 4px !important;
+    margin-bottom: 3px !important;
+  }
+
+  .ledger-head h2 {
+    font-size: 10px !important;
   }
 
   .ledger-dl > div {
-    padding: 3px 0 !important;
-    font-size: 8.5px !important;
+    flex-direction: row !important;
+    align-items: baseline !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    padding: 2.5px 0 !important;
+    font-size: 8px !important;
+    line-height: 1.25 !important;
   }
 
-  .trap-section {
-    gap: 6px !important;
+  .ledger-dl dd {
+    text-align: right !important;
   }
 
-  .chart-card {
-    padding: 6px 8px !important;
-  }
-
-  .candle-svg {
-    max-height: 86px !important;
-  }
-
-  .comparison-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 10px !important;
-  }
-
-  .comp-card {
-    padding: 8px 10px !important;
-  }
-
-  .comp-row {
-    padding: 3px 0 !important;
-    font-size: 8.5px !important;
+  .flags-card {
+    padding: 6px 10px !important;
   }
 
   .flags-list {
     display: grid !important;
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    gap: 4px 10px !important;
+    gap: 3px 10px !important;
   }
 
   .flag-row {
-    padding: 3px 0 !important;
+    padding: 2px 0 !important;
     font-size: 7.5px !important;
+    line-height: 1.2 !important;
+    gap: 6px !important;
+    border-bottom: none !important;
+  }
+
+  .trap-section {
+    gap: 7px !important;
+  }
+
+  .trap-banner {
+    padding: 7px 10px !important;
+    gap: 5px !important;
+  }
+
+  .trap-eyebrow {
+    font-size: 8px !important;
+  }
+
+  .trap-title-block {
+    gap: 1px !important;
+  }
+
+  .trap-title-block h2 {
+    font-size: 10.5px !important;
+  }
+
+  .trap-delta {
+    padding: 2px 7px !important;
+    gap: 5px !important;
+  }
+
+  .delta-label {
+    font-size: 8px !important;
+  }
+
+  .delta-value {
+    font-size: 9.5px !important;
+  }
+
+  .trap-explanation {
+    font-size: 8px !important;
+    line-height: 1.3 !important;
+  }
+
+  .timeline-rail {
+    margin-top: 2px !important;
+    padding-top: 6px !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6px !important;
+  }
+
+  .timeline-step {
+    padding: 4px 7px !important;
+    gap: 1px !important;
+  }
+
+  .step-tag {
+    font-size: 7.5px !important;
+  }
+
+  .step-time {
+    font-size: 8.5px !important;
+  }
+
+  .step-sub {
+    font-size: 7.5px !important;
+  }
+
+  .chart-card {
+    padding: 6px 10px !important;
+    gap: 4px !important;
+  }
+
+  .chart-title {
+    font-size: 9.5px !important;
+  }
+
+  .chart-legend {
+    font-size: 8px !important;
+    gap: 8px !important;
+  }
+
+  .swatch {
+    width: 7px !important;
+    height: 7px !important;
+  }
+
+  .candle-svg {
+    max-height: 118px !important;
+  }
+
+  .comparison-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    gap: 8px !important;
+  }
+
+  .comp-card {
+    padding: 7px 10px !important;
+    gap: 4px !important;
+  }
+
+  .comp-head {
+    padding-bottom: 4px !important;
+  }
+
+  .comp-heading {
+    font-size: 9.5px !important;
+  }
+
+  .comp-pool {
+    font-size: 8px !important;
+  }
+
+  .comp-row {
+    flex-direction: row !important;
+    align-items: baseline !important;
+    justify-content: space-between !important;
+    gap: 8px !important;
+    padding: 2.5px 0 !important;
+    font-size: 8px !important;
     line-height: 1.25 !important;
   }
 
+  .comp-row dd {
+    text-align: right !important;
+    align-items: flex-end !important;
+  }
+
+  .dt-sub,
+  .sub-tag,
+  .sub-flag {
+    font-size: 7.2px !important;
+  }
+
+  .strong-val {
+    font-size: 9px !important;
+  }
+
   .wp-footer {
-    padding-top: 6px !important;
+    padding-top: 5px !important;
     gap: 2px !important;
+  }
+
+  .wp-footer-top {
+    font-size: 7.5px !important;
   }
 
   .cg-link,
   .wp-meta-stamp,
   .cg-endpoints,
   .wp-disclaimer {
-    font-size: 7.5px !important;
+    font-size: 7px !important;
+    line-height: 1.25 !important;
   }
 }
