@@ -37,13 +37,43 @@ export interface TxSummary {
   solscanUrl: string;
 }
 
+export type TokenProgramLabel = 'SPL Token' | 'Token-2022' | 'Native SOL' | 'Unknown';
+
+export type TransactionEventType =
+  | 'RECEIPT'
+  | 'SWAP'
+  | 'EXCHANGE'
+  | 'TRANSFER_OUT'
+  | 'NATIVE_SOL_TRANSFER'
+  | 'WRAP';
+
+export type LegDirection = 'IN' | 'OUT';
+export type AssetKind = 'spl' | 'native';
+
+export interface RelatedLeg {
+  wallet: string;
+  mint: string;
+  decimals: number;
+  amountUi: string;
+  signedDeltaRaw: string;
+  direction: LegDirection;
+  tokenProgram: TokenProgramLabel;
+  isNativeSol: boolean;
+  assetKind: AssetKind;
+}
+
 export interface RecipientChoice {
   recipientWallet: string;
   mint: string;
   decimals: number;
   netAmountUi: string;
   balanceDeltaRaw: string;
-  tokenProgram: 'SPL Token' | 'Token-2022' | 'Unknown';
+  tokenProgram: TokenProgramLabel;
+  direction: LegDirection;
+  isSigner: boolean;
+  isNativeSol: boolean;
+  assetKind: AssetKind;
+  roleLabel: string;
   hasOutgoingSplDelta: boolean;
   isWrappedSol: boolean;
   selectable: boolean;
@@ -53,14 +83,20 @@ export interface RecipientChoice {
 export interface ReceiptSummary {
   recipientWallet: string;
   mint: string;
+  pricingMint?: string;
   symbol: string | null;
   name: string | null;
   decimals: number;
   netAmountUi: string;
   balanceDeltaRaw: string;
-  tokenProgram: 'SPL Token' | 'Token-2022' | 'Unknown';
+  tokenProgram: TokenProgramLabel;
   nativeSolDeltaLamports: string | null;
   autoSelectedRecipient: boolean;
+  eventType: TransactionEventType;
+  direction: LegDirection;
+  assetKind: AssetKind;
+  counterpartySummary: string | null;
+  otherLegs: RelatedLeg[];
 }
 
 export type PoolRejectionKind = 'POST_TX' | 'UNKNOWN_CREATION';
@@ -167,7 +203,12 @@ export type EvidenceFlagCode =
   | 'CANDLE_DENOMINATION_UNCONFIRMED'
   | 'TARGET_IS_QUOTE_TOKEN'
   | 'NATIVE_SOL_OUTFLOW_PRESENT'
-  | 'TOKEN_2022_PROGRAM';
+  | 'TOKEN_2022_PROGRAM'
+  | 'SWAP_LEG_VALUATION'
+  | 'EXCHANGE_LEG_VALUATION'
+  | 'OUTGOING_LEG_VALUATION'
+  | 'NATIVE_SOL_VALUATION'
+  | 'NATIVE_SOL_NET_DELTA_APPROX';
 
 export interface EvidenceFlag {
   code: EvidenceFlagCode;

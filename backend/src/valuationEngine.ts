@@ -2,9 +2,12 @@ import { MarketDataClient, RawPoolItem } from './coingeckoClient.js';
 import {
   CandleRecord,
   EvidenceFlag,
+  LegDirection,
   NaiveComparison,
   PoolCandidateRecord,
   PoolDiscoverySummary,
+  TokenProgramLabel,
+  TransactionEventType,
   TrapType,
   ValuationEvidence,
   ValuationStatus,
@@ -31,8 +34,11 @@ export interface EngineInput {
   blockTime: number;
   blockTimeUtc: string;
   netAmountUi: string;
-  tokenProgram: 'SPL Token' | 'Token-2022' | 'Unknown';
+  tokenProgram: TokenProgramLabel;
   nativeSolDeltaLamports: string | null;
+  eventType?: TransactionEventType;
+  direction?: LegDirection;
+  counterpartySummary?: string | null;
 }
 
 export interface EngineOutput {
@@ -186,7 +192,17 @@ export async function runHistoricalValuation(
   input: EngineInput,
   signal?: AbortSignal
 ): Promise<EngineOutput> {
-  const { mint, blockTime, blockTimeUtc, netAmountUi, tokenProgram, nativeSolDeltaLamports } = input;
+  const {
+    mint,
+    blockTime,
+    blockTimeUtc,
+    netAmountUi,
+    tokenProgram,
+    nativeSolDeltaLamports,
+    eventType,
+    direction,
+    counterpartySummary,
+  } = input;
   const blockTimeMs = blockTime * 1000;
   const netAmountNumeric = Number(netAmountUi);
 
@@ -420,19 +436,63 @@ export async function runHistoricalValuation(
   // 5. Build flags & honest status verdict
   const flags: EvidenceFlag[] = [];
 
+  const hasResolvedCandle = Boolean(selectedOutcome && selectedOutcome.latestValidCandle);
+  const outcomeVerb = hasResolvedCandle
+    ? 'valued against strictly pre-transaction 1m DEX candles'
+    : 'selected for valuation (no qualifying pre-transaction candle available)';
+
+  if (eventType === 'SWAP') {
+    const legDesc = direction === 'OUT' ? 'outgoing token leg' : 'incoming token leg';
+    const counterDesc = counterpartySummary ? ` (${counterpartySummary})` : '';
+    flags.push({
+      code: 'SWAP_LEG_VALUATION',
+      severity: 'info',
+      message: `DEX swap ${legDesc}${counterDesc} ${outcomeVerb}.`,
+    });
+  } else if (eventType === 'EXCHANGE') {
+    const legDesc = direction === 'OUT' ? 'outgoing token leg' : 'incoming token leg';
+    const counterDesc = counterpartySummary ? ` (${counterpartySummary})` : '';
+    flags.push({
+      code: 'EXCHANGE_LEG_VALUATION',
+      severity: 'info',
+      message: `Multi-asset ${legDesc}${counterDesc} ${outcomeVerb}.`,
+    });
+  } else if (eventType === 'NATIVE_SOL_TRANSFER') {
+    flags.push({
+      code: 'NATIVE_SOL_VALUATION',
+      severity: 'info',
+      message: hasResolvedCandle
+        ? 'Native SOL transfer valued via Wrapped SOL (SOL) DEX pools on CoinGecko.'
+        : 'Native SOL transfer selected; queried via Wrapped SOL (SOL) DEX pools on CoinGecko.',
+    });
+  } else if (eventType === 'TRANSFER_OUT') {
+    flags.push({
+      code: 'OUTGOING_LEG_VALUATION',
+      severity: 'info',
+      message: `Outgoing token transfer or burn quantity ${outcomeVerb}.`,
+    });
+  }
+
   if (tokenProgram === 'Token-2022') {
     flags.push({
       code: 'TOKEN_2022_PROGRAM',
       severity: 'info',
-      message: 'Token uses Token-2022 program; net credited delta reflects settled raw balance after any withheld transfer fees.',
+      message: 'Token uses Token-2022 program; net settled delta reflects raw balance after any withheld transfer fees.',
     });
   }
 
-  if (nativeSolDeltaLamports !== null && BigInt(nativeSolDeltaLamports) < -5_000_000n) {
+  if (
+    eventType !== 'SWAP' &&
+    eventType !== 'EXCHANGE' &&
+    eventType !== 'WRAP' &&
+    eventType !== 'NATIVE_SOL_TRANSFER' &&
+    nativeSolDeltaLamports !== null &&
+    BigInt(nativeSolDeltaLamports) < -5_000_000n
+  ) {
     flags.push({
       code: 'NATIVE_SOL_OUTFLOW_PRESENT',
       severity: 'info',
-      message: 'Recipient wallet also had a native SOL outflow (> 0.005 SOL) in this transaction.',
+      message: 'Wallet also had a native SOL outflow (> 0.005 SOL) in this transaction.',
     });
   }
 

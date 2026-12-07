@@ -4,7 +4,7 @@
     <div class="page-crumb">Workspace / Evaluate</div>
     <h1>Evaluate a Solana Transaction</h1>
     <p>
-      Paste any mainnet signature to compute exact settled token deltas and isolate strictly pre-transfer 1-minute market evidence.
+      Paste any mainnet signature — transfer, airdrop, or DEX swap — to compute exact settled token deltas and isolate strictly pre-tx 1-minute market evidence.
     </p>
   </div>
 
@@ -26,7 +26,7 @@
 
     <div class="form-field">
       <div class="label-row">
-        <label for="walletInput">Recipient Wallet</label>
+        <label for="walletInput">Target Wallet</label>
         <span class="label-opt">Optional</span>
       </div>
       <input
@@ -35,7 +35,7 @@
         type="text"
         class="field-input mono-input"
         [(ngModel)]="walletInput"
-        placeholder="Auto-detected when there is a single unambiguous SPL credit"
+        placeholder="Auto-detected for transfers, swaps, and SOL payments"
         autocomplete="off"
         spellcheck="false"
       />
@@ -113,15 +113,15 @@
   </div>
 </section>
 
-<!-- Focused State 4: Multi-Recipient Disambiguation -->
+<!-- Focused State 4: Multi-Leg Disambiguation -->
 <section
   class="surface-card state-card state-select reveal-enter"
   *ngIf="!loading() && selectionPrompt() as sel"
 >
   <div class="state-head">
     <div>
-      <div class="page-crumb">Evaluate / Select Recipient</div>
-      <h2>Multiple SPL credits detected</h2>
+      <div class="page-crumb">Evaluate / Select Token Leg</div>
+      <h2>Select a token leg to value</h2>
       <p>{{ sel.message }}</p>
       <p class="sub-meta num">
         Block Time: {{ sel.tx.blockTimeUtc }} · Slot {{ sel.tx.slot.toLocaleString('en-US') }}
@@ -135,10 +135,21 @@
   <div class="choices-list">
     <div class="choice-row" *ngFor="let c of sel.recipientChoices">
       <div class="choice-info">
-        <div class="choice-wallet mono">{{ c.recipientWallet }}</div>
+        <div class="choice-wallet-row">
+          <span class="choice-wallet mono">{{ c.recipientWallet }}</span>
+          <span class="choice-role-tag" [class.is-signer]="c.isSigner">{{ c.roleLabel }}</span>
+        </div>
         <div class="choice-meta">
-          <span>Net credit: <strong class="num">{{ formatTokenUi(c.netAmountUi) }}</strong></span>
-          <span>Mint: <span class="mono">{{ shortAddress(c.mint) }}</span></span>
+          <span>
+            Delta:
+            <strong class="num" [class.delta-out]="c.direction === 'OUT'">
+              {{ c.direction === 'OUT' ? '-' : '+' }}{{ formatTokenUi(c.netAmountUi) }}
+            </strong>
+          </span>
+          <span>
+            Mint:
+            <span class="mono">{{ c.isNativeSol ? 'SOL (Native)' : shortAddress(c.mint) }}</span>
+          </span>
           <span>{{ c.tokenProgram }}</span>
           <span class="warn-note" *ngIf="c.ineligibleReason">{{ c.ineligibleReason }}</span>
         </div>
@@ -148,9 +159,9 @@
         type="button"
         class="btn-primary btn-sm"
         [disabled]="!c.selectable"
-        (click)="selectRecipientChoice(sel.tx.signature, c.recipientWallet)"
+        (click)="selectRecipientChoice(sel.tx.signature, c.recipientWallet, c.mint, c.assetKind)"
       >
-        {{ c.selectable ? 'Value Receipt' : 'Unsupported' }}
+        {{ c.selectable ? 'Value Leg' : 'Unsupported' }}
       </button>
     </div>
   </div>
@@ -161,4 +172,5 @@
   *ngIf="!loading() && workpaper() as wp"
   [workpaper]="wp"
   [breadcrumb]="activeCase() ? 'Case Studies / ' + activeCase()!.badge : 'Evaluate / Workpaper'"
+  (selectLeg)="onSwitchLeg($event)"
 />

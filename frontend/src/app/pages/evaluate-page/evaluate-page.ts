@@ -9,6 +9,7 @@ import { WorkpaperViewComponent } from '../../components/workpaper-view/workpape
 import { FALLBACK_EXAMPLES } from '../../data/examples.data';
 import {
   ApiErrorResponse,
+  AssetKind,
   CuratedExampleCase,
   RecipientSelectionResponse,
   ValuationWorkpaper,
@@ -35,6 +36,8 @@ export class EvaluatePageComponent implements OnInit {
 
   signatureInput = '';
   walletInput = '';
+  mintInput = '';
+  assetKindInput: AssetKind | undefined = undefined;
   formError = '';
 
   readonly loading = signal<boolean>(false);
@@ -75,6 +78,10 @@ export class EvaluatePageComponent implements OnInit {
         const slug = params.get('slug');
         const querySig = query.get('sig');
         const queryWallet = query.get('wallet') ?? '';
+        const queryMint = query.get('mint') ?? '';
+        const rawKind = query.get('kind');
+        const queryKind: AssetKind | undefined =
+          rawKind === 'native' || rawKind === 'spl' ? rawKind : undefined;
 
         if (slug) {
           const matched =
@@ -84,6 +91,8 @@ export class EvaluatePageComponent implements OnInit {
             this.activeCase.set(matched);
             this.signatureInput = matched.signature;
             this.walletInput = matched.recipientWallet;
+            this.mintInput = '';
+            this.assetKindInput = undefined;
             this.formError = '';
             this.runEvaluation(matched.signature, matched.recipientWallet);
             return;
@@ -94,8 +103,10 @@ export class EvaluatePageComponent implements OnInit {
           this.activeCase.set(null);
           this.signatureInput = querySig;
           this.walletInput = queryWallet;
+          this.mintInput = queryMint;
+          this.assetKindInput = queryKind;
           this.formError = '';
-          this.runEvaluation(querySig, queryWallet);
+          this.runEvaluation(querySig, queryWallet, queryMint, queryKind);
           return;
         }
 
@@ -117,10 +128,24 @@ export class EvaluatePageComponent implements OnInit {
     });
   }
 
-  selectRecipientChoice(signature: string, wallet: string): void {
-    this.router.navigate(['/app/evaluate'], {
-      queryParams: { sig: signature, wallet },
-    });
+  selectRecipientChoice(
+    signature: string,
+    wallet: string,
+    mint?: string,
+    assetKind?: AssetKind
+  ): void {
+    const queryParams: Record<string, string> = { sig: signature, wallet };
+    if (mint) queryParams['mint'] = mint;
+    if (assetKind) queryParams['kind'] = assetKind;
+    this.router.navigate(['/app/evaluate'], { queryParams });
+  }
+
+  onSwitchLeg(leg: { wallet: string; mint: string; assetKind?: AssetKind }): void {
+    const sig = this.workpaper()?.tx.signature ?? this.signatureInput.trim();
+    if (!sig) return;
+    const queryParams: Record<string, string> = { sig, wallet: leg.wallet, mint: leg.mint };
+    if (leg.assetKind) queryParams['kind'] = leg.assetKind;
+    this.router.navigate(['/app/evaluate'], { queryParams });
   }
 
   startNewEvaluation(): void {
@@ -130,7 +155,12 @@ export class EvaluatePageComponent implements OnInit {
   retryCurrent(): void {
     const sig = this.signatureInput.trim();
     if (sig) {
-      this.runEvaluation(sig, this.walletInput.trim() || undefined);
+      this.runEvaluation(
+        sig,
+        this.walletInput.trim() || undefined,
+        this.mintInput.trim() || undefined,
+        this.assetKindInput
+      );
     } else {
       this.startNewEvaluation();
     }
@@ -145,10 +175,17 @@ export class EvaluatePageComponent implements OnInit {
     this.errorState.set(null);
     this.signatureInput = '';
     this.walletInput = '';
+    this.mintInput = '';
+    this.assetKindInput = undefined;
     this.formError = '';
   }
 
-  private runEvaluation(signature: string, recipientWallet?: string): void {
+  private runEvaluation(
+    signature: string,
+    recipientWallet?: string,
+    mint?: string,
+    assetKind?: AssetKind
+  ): void {
     this.activeEvalSub?.unsubscribe();
     this.loading.set(true);
     this.errorState.set(null);
@@ -156,7 +193,7 @@ export class EvaluatePageComponent implements OnInit {
     this.workpaper.set(null);
 
     this.activeEvalSub = this.api
-      .evaluate(signature, recipientWallet)
+      .evaluate(signature, recipientWallet, mint, assetKind)
       .pipe(takeUntilDestroyed(this.destroyRef))
       .subscribe({
         next: (res) => {

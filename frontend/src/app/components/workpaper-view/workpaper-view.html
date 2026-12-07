@@ -31,6 +31,9 @@
         >
           {{ statusLabel }}
         </span>
+        <span class="event-pill" *ngIf="eventTypeBadge as badge">
+          {{ badge }}
+        </span>
       </div>
 
       <p class="wp-subtitle">{{ workpaper.evidence.statusReason }}</p>
@@ -96,7 +99,7 @@
     <!-- 4-Card KPI Strip -->
     <div class="kpi-grid">
       <div class="surface-card kpi-card kpi-primary">
-        <span class="kpi-label">Total Receipt Value</span>
+        <span class="kpi-label">{{ valueKpiLabel }}</span>
         <span
           class="kpi-value num"
           [class.kpi-blank]="workpaper.evidence.totalValueUsd === null"
@@ -130,7 +133,7 @@
       </div>
 
       <div class="surface-card kpi-card">
-        <span class="kpi-label">Net Credited Amount</span>
+        <span class="kpi-label">{{ amountKpiLabel }}</span>
         <span class="kpi-value num">
           {{ formatTokenUi(workpaper.receipt.netAmountUi) }}
           <span class="kpi-unit">{{ workpaper.receipt.symbol || 'SPL' }}</span>
@@ -176,7 +179,7 @@
             <dd class="num">{{ workpaper.tx.slot.toLocaleString('en-US') }} · {{ workpaper.tx.status }}</dd>
           </div>
           <div>
-            <dt>Recipient Wallet</dt>
+            <dt>{{ walletRowLabel }}</dt>
             <dd>
               <span class="screen-short mono">{{ shortAddress(workpaper.receipt.recipientWallet, 8, 8) }}</span>
               <span class="print-only-full mono">{{ workpaper.receipt.recipientWallet }}</span>
@@ -188,6 +191,25 @@
             <dd>
               <span class="screen-short mono">{{ shortAddress(workpaper.receipt.mint, 8, 8) }}</span>
               <span class="print-only-full mono">{{ workpaper.receipt.mint }}</span>
+            </dd>
+          </div>
+          <div *ngIf="workpaper.receipt.counterpartySummary">
+            <dt>Counterparty Leg</dt>
+            <dd class="num">{{ workpaper.receipt.counterpartySummary }}</dd>
+          </div>
+          <div class="no-print" *ngIf="workpaper.receipt.otherLegs && workpaper.receipt.otherLegs.length > 0">
+            <dt>Switch Token Leg</dt>
+            <dd class="leg-switch-group">
+              <button
+                type="button"
+                class="leg-switch-pill"
+                *ngFor="let leg of workpaper.receipt.otherLegs"
+                (click)="onSelectOtherLeg(leg)"
+              >
+                <span class="num">{{ leg.direction === 'OUT' ? '-' : '+' }}{{ formatTokenUi(leg.amountUi) }}</span>
+                <span>{{ formatLegMintLabel(leg) }}</span>
+                <span aria-hidden="true">→</span>
+              </button>
             </dd>
           </div>
         </dl>

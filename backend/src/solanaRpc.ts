@@ -16,15 +16,31 @@ export interface RpcTokenBalance {
   uiTokenAmount?: RpcUiTokenAmount;
 }
 
+export interface RpcParsedInstruction {
+  program?: string;
+  programId?: string;
+  parsed?: {
+    type?: string;
+    info?: Record<string, unknown>;
+  };
+}
+
+export interface RpcInnerInstructionGroup {
+  index: number;
+  instructions: RpcParsedInstruction[];
+}
+
 export interface RpcParsedTransaction {
   slot: number;
   blockTime: number | null;
   meta: {
     err: unknown | null;
-    preBalances?: number[];
-    postBalances?: number[];
+    fee?: number | string;
+    preBalances?: Array<number | string>;
+    postBalances?: Array<number | string>;
     preTokenBalances?: RpcTokenBalance[];
     postTokenBalances?: RpcTokenBalance[];
+    innerInstructions?: RpcInnerInstructionGroup[];
     loadedAddresses?: {
       writable?: string[];
       readonly?: string[];
@@ -32,7 +48,13 @@ export interface RpcParsedTransaction {
   } | null;
   transaction?: {
     message?: {
-      accountKeys?: Array<string | { pubkey: string }>;
+      header?: {
+        numRequiredSignatures?: number;
+      };
+      accountKeys?: Array<
+        string | { pubkey: string; signer?: boolean; writable?: boolean; source?: string }
+      >;
+      instructions?: RpcParsedInstruction[];
     };
   };
 }
@@ -122,7 +144,14 @@ export class SolanaRpcClient {
 
     let payload: { result?: RpcParsedTransaction | null; error?: { code?: number; message?: string } };
     try {
-      payload = (await response.json()) as typeof payload;
+      const rawText = await response.text();
+      // Preserve lossless integer source strings for lamport balances exceeding IEEE-754 MAX_SAFE_INTEGER
+      payload = JSON.parse(rawText, (_key, value: unknown, context?: { source?: string }) => {
+        if (typeof value === 'number' && !Number.isSafeInteger(value) && context?.source) {
+          return context.source;
+        }
+        return value;
+      }) as typeof payload;
     } catch {
       return {
         error: new EvaluationError('UPSTREAM_ERROR', 'Invalid JSON from Solana RPC.', 502),

@@ -3,6 +3,7 @@ import { MarketDataClient } from './coingeckoClient.js';
 import { decodeReceiptFromTransaction } from './deltaDecoder.js';
 import { SolanaRpcClient } from './solanaRpc.js';
 import {
+  AssetKind,
   EvaluateSuccessResponse,
   EvaluationError,
   ValuationWorkpaper,
@@ -32,7 +33,9 @@ export class EvaluateService {
   async evaluate(
     rawSignature: unknown,
     rawRecipientWallet?: unknown,
-    signal?: AbortSignal
+    signal?: AbortSignal,
+    rawMint?: unknown,
+    rawAssetKind?: unknown
   ): Promise<EvaluateSuccessResponse> {
     const signature = typeof rawSignature === 'string' ? rawSignature.trim() : '';
     if (
@@ -46,10 +49,41 @@ export class EvaluateService {
         400
       );
     }
+    if (rawMint !== undefined && rawMint !== null && typeof rawMint !== 'string') {
+      throw new EvaluationError(
+        'INVALID_INPUT',
+        'mint must be a base58 Solana address string when provided.',
+        400
+      );
+    }
+    if (rawAssetKind !== undefined && rawAssetKind !== null && typeof rawAssetKind !== 'string') {
+      throw new EvaluationError(
+        'INVALID_INPUT',
+        'assetKind must be "spl" or "native" when provided.',
+        400
+      );
+    }
     const recipientWallet =
       typeof rawRecipientWallet === 'string' && rawRecipientWallet.trim().length > 0
         ? rawRecipientWallet.trim()
         : undefined;
+    const mint =
+      typeof rawMint === 'string' && rawMint.trim().length > 0 ? rawMint.trim() : undefined;
+    const rawKindTrimmed =
+      typeof rawAssetKind === 'string' && rawAssetKind.trim().length > 0
+        ? rawAssetKind.trim()
+        : undefined;
+    let assetKind: AssetKind | undefined;
+    if (rawKindTrimmed !== undefined) {
+      if (rawKindTrimmed !== 'spl' && rawKindTrimmed !== 'native') {
+        throw new EvaluationError(
+          'INVALID_INPUT',
+          'assetKind must be either "spl" or "native".',
+          400
+        );
+      }
+      assetKind = rawKindTrimmed;
+    }
 
     if (!isValidSolanaSignature(signature)) {
       throw new EvaluationError(
@@ -67,7 +101,15 @@ export class EvaluateService {
       );
     }
 
-    const cacheKey = `${signature}:${recipientWallet ?? ''}`;
+    if (mint !== undefined && !isValidSolanaAddress(mint)) {
+      throw new EvaluationError(
+        'INVALID_INPUT',
+        'Invalid Solana token mint address (must be a valid 32-byte base58 public key).',
+        400
+      );
+    }
+
+    const cacheKey = `${signature}:${recipientWallet ?? ''}:${mint ?? ''}:${assetKind ?? ''}`;
     const cachedValue = this.cache.get(cacheKey);
     if (cachedValue) {
       if (cachedValue.kind === 'WORKPAPER') {
@@ -95,7 +137,14 @@ export class EvaluateService {
       return sharedResult;
     }
 
-    const runPromise = this.executePipeline(signature, recipientWallet, cacheKey, signal);
+    const runPromise = this.executePipeline(
+      signature,
+      recipientWallet,
+      mint,
+      assetKind,
+      cacheKey,
+      signal
+    );
     this.inFlight.set(cacheKey, runPromise);
     try {
       return await runPromise;
@@ -107,11 +156,19 @@ export class EvaluateService {
   private async executePipeline(
     signature: string,
     recipientWallet: string | undefined,
+    targetMint: string | undefined,
+    targetAssetKind: AssetKind | undefined,
     cacheKey: string,
     signal?: AbortSignal
   ): Promise<EvaluateSuccessResponse> {
     const tx = await this.rpc.getTransaction(signature, signal);
-    const decoded = decodeReceiptFromTransaction(tx, signature, recipientWallet);
+    const decoded = decodeReceiptFromTransaction(
+      tx,
+      signature,
+      recipientWallet,
+      targetMint,
+      targetAssetKind
+    );
 
     if (decoded.kind === 'RECIPIENT_SELECTION_REQUIRED') {
       const selectionResponse: EvaluateSuccessResponse = {
@@ -124,26 +181,38 @@ export class EvaluateService {
       return selectionResponse;
     }
 
+    const valuationMint = decoded.receipt.pricingMint ?? decoded.receipt.mint;
     const engineOut = await runHistoricalValuation(
       this.marketData,
       {
-        mint: decoded.receipt.mint,
+        mint: valuationMint,
         blockTime: decoded.tx.blockTime,
         blockTimeUtc: decoded.tx.blockTimeUtc,
         netAmountUi: decoded.receipt.netAmountUi,
         tokenProgram: decoded.receipt.tokenProgram,
         nativeSolDeltaLamports: decoded.receipt.nativeSolDeltaLamports,
+        eventType: decoded.receipt.eventType,
+        direction: decoded.receipt.direction,
+        counterpartySummary: decoded.receipt.counterpartySummary,
       },
       signal
     );
 
+    const isNativeSol = decoded.receipt.tokenProgram === 'Native SOL';
+    const isToken2022Native =
+      decoded.receipt.pricingMint !== undefined &&
+      decoded.receipt.pricingMint !== decoded.receipt.mint;
     const workpaper: ValuationWorkpaper = {
       kind: 'WORKPAPER',
       tx: decoded.tx,
       receipt: {
         ...decoded.receipt,
-        symbol: engineOut.symbol,
-        name: engineOut.name,
+        symbol: isNativeSol ? 'SOL' : isToken2022Native ? 'WSOL' : engineOut.symbol,
+        name: isNativeSol
+          ? 'Solana'
+          : isToken2022Native
+            ? 'Wrapped SOL (Token-2022)'
+            : engineOut.name,
       },
       poolDiscovery: engineOut.poolDiscovery,
       naiveComparison: engineOut.naiveComparison,

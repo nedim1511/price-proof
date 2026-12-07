@@ -405,6 +405,13 @@ summary:focus-visible,
 }
 
 @media print {
+  .reveal-enter,
+  .workpaper-sheet {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+
   html,
   body {
     background: #ffffff !important;

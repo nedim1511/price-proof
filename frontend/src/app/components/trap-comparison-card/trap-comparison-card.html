@@ -57,7 +57,7 @@
       </ng-template>
 
       <li class="timeline-step step-tx">
-        <span class="step-tag">2. On-Chain Receipt</span>
+        <span class="step-tag">{{ timelineTxLabel }}</span>
         <span class="step-time num">{{ formatUtcReadable(workpaper.tx.blockTimeUtc) }}</span>
         <span class="step-sub num">Slot {{ workpaper.tx.slot.toLocaleString('en-US') }}</span>
       </li>
@@ -223,7 +223,7 @@
         </div>
 
         <div class="comp-row">
-          <dt>Pre-Transfer Unit Price</dt>
+          <dt>Pre-Tx Unit Price</dt>
           <dd class="num strong-val" [class.text-muted]="workpaper.evidence.status === 'UNRESOLVED'">
             <ng-container *ngIf="workpaper.evidence.closePriceUsd !== null; else blankPrice">
               {{ formatUsdPrice(workpaper.evidence.closePriceUsd) }}
@@ -233,7 +233,7 @@
         </div>
 
         <div class="comp-row">
-          <dt>Pre-Transfer Receipt Value</dt>
+          <dt>{{ comparisonValueLabel }}</dt>
           <dd class="num strong-val" [class.text-muted]="workpaper.evidence.status === 'UNRESOLVED'">
             <ng-container *ngIf="workpaper.evidence.totalValueUsd !== null; else blankVal">
               {{ formatUsdValue(workpaper.evidence.totalValueUsd) }}

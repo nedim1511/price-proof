@@ -48,6 +48,25 @@ export class TrapComparisonCardComponent {
     return t === 'LOOK_AHEAD_CANDLE' || t === 'POST_TX_POOL_AND_LOOK_AHEAD';
   }
 
+  get timelineTxLabel(): string {
+    const r = this.workpaper.receipt;
+    if (r.eventType === 'SWAP') return '2. On-Chain Swap';
+    if (r.eventType === 'RECEIPT' || (r.eventType === 'NATIVE_SOL_TRANSFER' && r.direction === 'IN')) {
+      return '2. On-Chain Receipt';
+    }
+    return '2. On-Chain Transaction';
+  }
+
+  get comparisonValueLabel(): string {
+    const r = this.workpaper.receipt;
+    if (r.eventType === 'SWAP' || r.eventType === 'EXCHANGE') {
+      return r.direction === 'OUT' ? 'Pre-Tx Outgoing Leg Value' : 'Pre-Tx Incoming Leg Value';
+    }
+    if (r.eventType === 'WRAP') return 'Pre-Tx Wrapped Value';
+    if (r.direction === 'OUT') return 'Pre-Tx Outgoing Transfer Value';
+    return 'Pre-Tx Receipt Value';
+  }
+
   get trapHeadline(): string {
     if (!this.workpaper.naiveComparison.naivePoolName) {
       return 'No Tracked DEX Pools Discovered';

@@ -99,15 +99,17 @@ export function createApp(deps: AppDependencies): express.Express {
       if (typeof req.body !== 'object' || req.body === null || Array.isArray(req.body)) {
         throw new EvaluationError(
           'INVALID_INPUT',
-          'Request body must be a JSON object containing { signature, recipientWallet? }.',
+          'Request body must be a JSON object containing { signature, recipientWallet?, mint?, assetKind? }.',
           400
         );
       }
-      const { signature, recipientWallet } = req.body as Record<string, unknown>;
+      const { signature, recipientWallet, mint, assetKind } = req.body as Record<string, unknown>;
       const result = await evaluateService.evaluate(
         signature,
         recipientWallet,
-        controller.signal
+        controller.signal,
+        mint,
+        assetKind
       );
       if (!res.writableEnded) {
         res.json(result);

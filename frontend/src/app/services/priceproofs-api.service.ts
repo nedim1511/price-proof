@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import {
+  AssetKind,
   CuratedExampleCase,
   EvaluateResponse,
 } from '../models/workpaper.models';
@@ -17,13 +18,30 @@ export class PriceproofsApiService {
       .pipe(map((res) => res.examples));
   }
 
-  evaluate(signature: string, recipientWallet?: string): Observable<EvaluateResponse> {
-    const body: { signature: string; recipientWallet?: string } = {
+  evaluate(
+    signature: string,
+    recipientWallet?: string,
+    mint?: string,
+    assetKind?: AssetKind
+  ): Observable<EvaluateResponse> {
+    const body: {
+      signature: string;
+      recipientWallet?: string;
+      mint?: string;
+      assetKind?: AssetKind;
+    } = {
       signature: signature.trim(),
     };
     const trimmedWallet = recipientWallet?.trim();
     if (trimmedWallet) {
       body.recipientWallet = trimmedWallet;
+    }
+    const trimmedMint = mint?.trim();
+    if (trimmedMint) {
+      body.mint = trimmedMint;
+    }
+    if (assetKind) {
+      body.assetKind = assetKind;
     }
     return this.http.post<EvaluateResponse>(`${this.apiBase}/api/evaluate`, body);
   }

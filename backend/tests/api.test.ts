@@ -180,6 +180,25 @@ test('Express HTTP API handles /health, /api/examples, input validation, in-flig
     });
     assert.equal(badWalletTypeRes.status, 400);
 
+    // Invalid assetKind -> 400
+    const badKindRes = await fetch(`${base}/api/evaluate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ signature: sig, assetKind: 'invalid' }),
+    });
+    assert.equal(badKindRes.status, 400);
+
+    // Mismatched mint returns 422 and does not collide with cached workpaper
+    const wrongMintRes = await fetch(`${base}/api/evaluate`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        signature: sig,
+        mint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+      }),
+    });
+    assert.equal(wrongMintRes.status, 422);
+
     // Disallowed CORS origin -> 403
     const corsRes = await fetch(`${base}/health`, {
       headers: { origin: 'https://evil.example' },
